@@ -15,33 +15,88 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public final class ChessBoardPanel extends JPanel {
-    private static final java.awt.Color LIGHT_SQUARE = new java.awt.Color(240, 217, 181);
-    private static final java.awt.Color DARK_SQUARE = new java.awt.Color(181, 136, 99);
-    private static final java.awt.Color SELECTED_SQUARE = new java.awt.Color(130, 151, 105);
-    private static final java.awt.Color CHECK_SQUARE = new java.awt.Color(220, 53, 69);
+    private static final java.awt.Color OUTER_BG = new java.awt.Color(26, 31, 44);
+    private static final java.awt.Color FRAME_BG = new java.awt.Color(38, 45, 64);
+    private static final java.awt.Color FRAME_BORDER = new java.awt.Color(71, 84, 115);
+    private static final java.awt.Color COORD_COLOR = new java.awt.Color(251, 191, 36);
+    private static final java.awt.Color LIGHT_SQUARE = new java.awt.Color(238, 238, 210);
+    private static final java.awt.Color DARK_SQUARE = new java.awt.Color(118, 150, 86);
+    private static final java.awt.Color SELECTED_SQUARE = new java.awt.Color(246, 246, 105);
+    private static final java.awt.Color CHECK_SQUARE = new java.awt.Color(235, 64, 52);
 
     private final Map<Square, JButton> buttons = new HashMap<>();
+    private final List<JLabel> coordinateLabels = new ArrayList<>();
+    private final JPanel boardContainer = new JPanel(new BorderLayout(4, 4));
+    private final JPanel ranksBar = new JPanel(new GridLayout(8, 1));
+    private final JPanel filesBar = new JPanel(new BorderLayout(4, 0));
+    private final JLabel cornerLabel = new JLabel();
     private final BiConsumer<Square, Square> onMoveSelected;
     private final boolean interactive;
     private boolean playable;
     private Square selected;
+    private int lastPieceFontSize = -1;
 
     public ChessBoardPanel(BiConsumer<Square, Square> onMoveSelected, boolean interactive) {
         this.onMoveSelected = onMoveSelected;
         this.interactive = interactive;
         this.playable = interactive;
-        setLayout(new BorderLayout(4, 4));
-        setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
-        add(buildRanksBar(), BorderLayout.WEST);
-        add(buildBoardGrid(), BorderLayout.CENTER);
-        add(buildFilesBar(), BorderLayout.SOUTH);
+        setLayout(null);
+        setBackground(OUTER_BG);
+        setPreferredSize(new Dimension(560, 560));
+        setMinimumSize(new Dimension(360, 360));
+        configureContainer();
+        add(boardContainer);
         render(Board.standard());
+    }
+
+    private void configureContainer() {
+        boardContainer.setBackground(FRAME_BG);
+        boardContainer.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(FRAME_BORDER, 1, true),
+                BorderFactory.createEmptyBorder(8, 8, 8, 8)
+        ));
+        boardContainer.add(buildRanksBar(), BorderLayout.WEST);
+        boardContainer.add(buildBoardGrid(), BorderLayout.CENTER);
+        boardContainer.add(buildFilesBar(), BorderLayout.SOUTH);
+    }
+
+    @Override
+    public void doLayout() {
+        int availableWidth = getWidth() - 8;
+        int availableHeight = getHeight() - 8;
+        int side = Math.max(300, Math.min(availableWidth, availableHeight));
+        int offsetX = Math.max(0, (getWidth() - side) / 2);
+        int offsetY = Math.max(0, (getHeight() - side) / 2);
+
+        int coordThickness = Math.max(22, side / 22);
+        ranksBar.setPreferredSize(new Dimension(coordThickness, side - coordThickness));
+        filesBar.setPreferredSize(new Dimension(side, coordThickness));
+        cornerLabel.setPreferredSize(new Dimension(coordThickness, coordThickness));
+
+        boardContainer.setBounds(offsetX, offsetY, side, side);
+        boardContainer.doLayout();
+        scaleFonts(side, coordThickness);
+    }
+
+    private void scaleFonts(int side, int coordThickness) {
+        int cellSize = Math.max(24, (side - coordThickness - 24) / 8);
+        int pieceFontSize = Math.max(20, (int) (cellSize * 0.72));
+        if (pieceFontSize == lastPieceFontSize) {
+            return;
+        }
+        lastPieceFontSize = pieceFontSize;
+        Font pieceFont = new Font("Serif", Font.PLAIN, pieceFontSize);
+        Font coordFont = new Font("SansSerif", Font.BOLD, Math.max(11, coordThickness / 2 + 2));
+        buttons.values().forEach(button -> button.setFont(pieceFont));
+        coordinateLabels.forEach(label -> label.setFont(coordFont));
     }
 
     public void setPlayable(boolean playable) {
@@ -69,7 +124,7 @@ public final class ChessBoardPanel extends JPanel {
 
     private JPanel buildBoardGrid() {
         JPanel grid = new JPanel(new GridLayout(8, 8));
-        grid.setPreferredSize(new Dimension(512, 512));
+        grid.setBorder(BorderFactory.createLineBorder(FRAME_BORDER, 2));
         Rank[] ranks = Rank.values();
         File[] files = File.values();
         for (int row = ranks.length - 1; row >= 0; row--) {
@@ -84,31 +139,30 @@ public final class ChessBoardPanel extends JPanel {
     }
 
     private JPanel buildRanksBar() {
-        JPanel ranksPanel = new JPanel(new GridLayout(8, 1));
-        ranksPanel.setPreferredSize(new Dimension(24, 512));
+        ranksBar.setOpaque(false);
         for (int row = 8; row >= 1; row--) {
-            ranksPanel.add(coordinateLabel(String.valueOf(row)));
+            ranksBar.add(coordinateLabel(String.valueOf(row)));
         }
-        return ranksPanel;
+        return ranksBar;
     }
 
     private JPanel buildFilesBar() {
-        JPanel container = new JPanel(new BorderLayout(4, 0));
-        JLabel corner = new JLabel();
-        corner.setPreferredSize(new Dimension(24, 22));
+        filesBar.setOpaque(false);
         JPanel filesPanel = new JPanel(new GridLayout(1, 8));
-        filesPanel.setPreferredSize(new Dimension(512, 22));
+        filesPanel.setOpaque(false);
         for (File file : File.values()) {
             filesPanel.add(coordinateLabel(file.name().toLowerCase()));
         }
-        container.add(corner, BorderLayout.WEST);
-        container.add(filesPanel, BorderLayout.CENTER);
-        return container;
+        filesBar.add(cornerLabel, BorderLayout.WEST);
+        filesBar.add(filesPanel, BorderLayout.CENTER);
+        return filesBar;
     }
 
     private JLabel coordinateLabel(String text) {
         JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setForeground(COORD_COLOR);
         label.setFont(new Font("SansSerif", Font.BOLD, 13));
+        coordinateLabels.add(label);
         return label;
     }
 
@@ -124,9 +178,12 @@ public final class ChessBoardPanel extends JPanel {
 
     private JButton createSquareButton(Square square) {
         JButton button = new JButton();
-        button.setFont(new Font("Serif", Font.PLAIN, 36));
+        button.setFont(new Font("Serif", Font.PLAIN, 38));
+        button.setForeground(new java.awt.Color(20, 20, 20));
         button.setFocusPainted(false);
         button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setBorderPainted(false);
         button.setBorder(BorderFactory.createEmptyBorder());
         button.setBackground(baseColorOf(square));
         if (interactive) {

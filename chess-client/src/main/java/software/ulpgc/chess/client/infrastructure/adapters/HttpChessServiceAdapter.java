@@ -15,11 +15,16 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 public final class HttpChessServiceAdapter implements ChessServicePort {
     private final String httpBaseUrl;
@@ -27,7 +32,12 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
     private final HttpClient client;
     private final JsonGameCodec codec;
     private final Gson gson;
-    private WebSocket activeSocket;
+    private final ScheduledExecutorService syncScheduler;
+
+    private volatile WebSocket activeSocket;
+    private volatile String subscribedRoom;
+    private volatile Runnable subscribedCallback;
+    private ScheduledFuture<?> syncTask;
 
     public HttpChessServiceAdapter(String host, int port) {
         this.httpBaseUrl = "http://" + host + ":" + port;
@@ -35,6 +45,11 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
         this.client = HttpClient.newHttpClient();
         this.codec = new JsonGameCodec();
         this.gson = new Gson();
+        this.syncScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "chess-room-sync");
+            t.setDaemon(true);
+            return t;
+        });
     }
 
     @Override
@@ -70,6 +85,12 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
     }
 
     @Override
+    public Game offerDraw(String roomCode, String player) {
+        String body = gson.toJson(Map.of("player", player));
+        return codec.deserialize(post("/rooms/" + roomCode + "/draw", body));
+    }
+
+    @Override
     public Game fetchGame(String gameId) {
         return codec.deserialize(get("/games/" + gameId));
     }
@@ -84,13 +105,43 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
 
     @Override
     public void subscribeRoom(String roomCode, Runnable onUpdate) {
+        this.subscribedRoom = roomCode;
+        this.subscribedCallback = onUpdate;
         closeActiveSocket();
-        client.newWebSocketBuilder()
-                .buildAsync(URI.create(wsBaseUrl + "/ws/rooms/" + roomCode), listenerFor(onUpdate))
-                .thenAccept(ws -> activeSocket = ws);
+        connectWebSocket(roomCode, onUpdate);
+        startSyncGuard(onUpdate);
     }
 
-    private WebSocket.Listener listenerFor(Runnable onUpdate) {
+    private void connectWebSocket(String roomCode, Runnable onUpdate) {
+        client.newWebSocketBuilder()
+                .buildAsync(URI.create(wsBaseUrl + "/ws/rooms/" + roomCode), listenerFor(roomCode, onUpdate))
+                .thenAccept(ws -> {
+                    if (roomCode.equals(subscribedRoom)) {
+                        activeSocket = ws;
+                    } else {
+                        ws.abort();
+                    }
+                });
+    }
+
+    private void startSyncGuard(Runnable onUpdate) {
+        if (syncTask != null) {
+            syncTask.cancel(false);
+        }
+        syncTask = syncScheduler.scheduleAtFixedRate(() -> {
+            WebSocket ws = activeSocket;
+            if (ws != null) {
+                try {
+                    ws.sendPing(ByteBuffer.wrap(new byte[]{1}));
+                } catch (RuntimeException ignored) {
+                    activeSocket = null;
+                }
+            }
+            onUpdate.run();
+        }, 1500, 1500, TimeUnit.MILLISECONDS);
+    }
+
+    private WebSocket.Listener listenerFor(String roomCode, Runnable onUpdate) {
         return new WebSocket.Listener() {
             private final StringBuilder buffer = new StringBuilder();
 
@@ -104,13 +155,35 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
                 webSocket.request(1);
                 return null;
             }
+
+            @Override
+            public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
+                activeSocket = null;
+                scheduleReconnect(roomCode, onUpdate);
+                return null;
+            }
+
+            @Override
+            public void onError(WebSocket webSocket, Throwable error) {
+                activeSocket = null;
+                scheduleReconnect(roomCode, onUpdate);
+            }
         };
     }
 
+    private void scheduleReconnect(String roomCode, Runnable onUpdate) {
+        syncScheduler.schedule(() -> {
+            if (roomCode.equals(subscribedRoom) && activeSocket == null) {
+                connectWebSocket(roomCode, onUpdate);
+            }
+        }, 1, TimeUnit.SECONDS);
+    }
+
     private void closeActiveSocket() {
-        if (activeSocket != null) {
-            activeSocket.abort();
-            activeSocket = null;
+        WebSocket ws = activeSocket;
+        activeSocket = null;
+        if (ws != null) {
+            ws.abort();
         }
     }
 
@@ -151,10 +224,5 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
         } catch (RuntimeException e) {
             return "Error HTTP " + status;
         }
-    }
-    @Override
-    public Game offerDraw(String roomCode, String player) {
-        String body = gson.toJson(Map.of("player", player));
-        return codec.deserialize(post("/rooms/" + roomCode + "/draw", body));
     }
 }

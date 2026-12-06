@@ -17,6 +17,7 @@ import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -26,16 +27,36 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.border.TitledBorder;
 import java.awt.BorderLayout;
+import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
 import java.awt.GridLayout;
+import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.concurrent.CompletableFuture;
 
 public final class LobbyFrame extends JFrame {
+    private static final java.awt.Color BG_DARK = new java.awt.Color(26, 31, 44);
+    private static final java.awt.Color CARD_BG = new java.awt.Color(38, 45, 64);
+    private static final java.awt.Color INPUT_BG = new java.awt.Color(52, 61, 86);
+    private static final java.awt.Color BORDER_COLOR = new java.awt.Color(71, 84, 115);
+    private static final java.awt.Color TEXT_PRIMARY = new java.awt.Color(241, 245, 249);
+    private static final java.awt.Color TEXT_MUTED = new java.awt.Color(203, 213, 225);
+    private static final java.awt.Color BTN_EMERALD = new java.awt.Color(16, 185, 129);
+    private static final java.awt.Color BTN_BLUE = new java.awt.Color(59, 130, 246);
+    private static final java.awt.Color BTN_AMBER = new java.awt.Color(217, 119, 6);
+    private static final java.awt.Color BTN_SLATE = new java.awt.Color(71, 85, 105);
+    private static final java.awt.Color ALERT_CHECK = new java.awt.Color(255, 107, 107);
+    private static final java.awt.Color ALERT_GOLD = new java.awt.Color(251, 191, 36);
+    private static final java.awt.Color ALERT_SUCCESS = new java.awt.Color(52, 211, 153);
+
     private final CreateRoomUseCase createRoom;
     private final JoinRoomUseCase joinRoom;
     private final ListRoomsUseCase listRooms;
@@ -43,8 +64,8 @@ public final class LobbyFrame extends JFrame {
     private final OfferDrawUseCase offerDraw;
     private final SyncGameUseCase syncGame;
 
-    private final JTextField playerField = new JTextField(10);
-    private final JTextField codeField = new JTextField(7);
+    private final JTextField playerField = new JTextField(12);
+    private final JTextField codeField = new JTextField(8);
     private final JComboBox<String> openRoomsCombo = new JComboBox<>();
     private final JButton drawButton = new JButton("Ofrecer Tablas");
     private final JLabel statusLabel = new JLabel("Crea una sala o únete con un código");
@@ -76,7 +97,11 @@ public final class LobbyFrame extends JFrame {
     private void configureWindow() {
         setTitle("Chess Software - ULPGC");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setMinimumSize(new Dimension(840, 720));
         JTabbedPane tabs = new JTabbedPane();
+        tabs.setFont(new Font("SansSerif", Font.BOLD, 13));
+        tabs.setBackground(CARD_BG);
+        tabs.setForeground(TEXT_PRIMARY);
         tabs.addTab("Partida en Sala", buildGameTab());
         tabs.addTab("Histórico y Replay", new HistoryReplayPanel(syncGame));
         setContentPane(tabs);
@@ -85,53 +110,154 @@ public final class LobbyFrame extends JFrame {
     }
 
     private JPanel buildGameTab() {
-        JPanel root = new JPanel(new BorderLayout(10, 10));
-        root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        JPanel root = new JPanel(new BorderLayout(12, 12));
+        root.setBackground(BG_DARK);
+        root.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         root.add(buildSessionControls(), BorderLayout.NORTH);
         root.add(boardPanel, BorderLayout.CENTER);
         root.add(buildMovesSidebar(), BorderLayout.EAST);
-        root.add(statusLabel, BorderLayout.SOUTH);
+        root.add(buildStatusBanner(), BorderLayout.SOUTH);
         return root;
     }
 
     private JPanel buildSessionControls() {
-        JPanel wrapper = new JPanel(new GridLayout(2, 1, 4, 4));
-        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JButton createButton = new JButton("Crear Sala");
-        JButton joinButton = new JButton("Unirse");
+        JPanel wrapper = new JPanel(new GridLayout(2, 1, 6, 8));
+        wrapper.setBackground(CARD_BG);
+        wrapper.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)
+        ));
+        wrapper.add(buildTopControlRow());
+        wrapper.add(buildBottomControlRow());
+        return wrapper;
+    }
+
+    private JPanel buildTopControlRow() {
+        JPanel row = new JPanel(new GridBagLayout());
+        row.setOpaque(false);
+
+        JButton createButton = styleButton(new JButton("Crear Sala"), BTN_EMERALD);
+        JButton joinButton = styleButton(new JButton("Unirse"), BTN_BLUE);
+        styleButton(drawButton, BTN_AMBER);
         createButton.addActionListener(e -> handleCreateRoom());
         joinButton.addActionListener(e -> handleJoinRoom(codeField.getText()));
         drawButton.setEnabled(false);
         drawButton.addActionListener(e -> handleOfferDraw());
-        row1.add(new JLabel("Jugador:"));
-        row1.add(playerField);
-        row1.add(createButton);
-        row1.add(new JLabel("Código:"));
-        row1.add(codeField);
-        row1.add(joinButton);
-        row1.add(drawButton);
 
-        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        JButton refreshButton = new JButton("Listar Abiertas");
-        JButton joinListedButton = new JButton("Entrar en Seleccionada");
+        styleTextField(playerField);
+        styleTextField(codeField);
+
+        addGridItem(row, styledLabel("Jugador:"), 0, 0.0, false);
+        addGridItem(row, playerField, 1, 0.55, true);
+        addGridItem(row, createButton, 2, 0.0, false);
+        addGridItem(row, styledLabel("Código:"), 3, 0.0, false);
+        addGridItem(row, codeField, 4, 0.45, true);
+        addGridItem(row, joinButton, 5, 0.0, false);
+        addGridItem(row, drawButton, 6, 0.0, false);
+        return row;
+    }
+
+    private JPanel buildBottomControlRow() {
+        JPanel row = new JPanel(new GridBagLayout());
+        row.setOpaque(false);
+
+        JButton refreshButton = styleButton(new JButton("Listar Abiertas"), BTN_SLATE);
+        JButton joinListedButton = styleButton(new JButton("Entrar en Seleccionada"), BTN_BLUE);
         refreshButton.addActionListener(e -> handleRefreshRooms());
         joinListedButton.addActionListener(e -> handleJoinSelected());
-        row2.add(new JLabel("Salas disponibles:"));
-        row2.add(openRoomsCombo);
-        row2.add(refreshButton);
-        row2.add(joinListedButton);
+        styleComboBox(openRoomsCombo, 280, "ABC123 (Jugador Blanca)");
 
-        wrapper.add(row1);
-        wrapper.add(row2);
-        return wrapper;
+        addGridItem(row, styledLabel("Salas disponibles:"), 0, 0.0, false);
+        addGridItem(row, openRoomsCombo, 1, 1.0, true);
+        addGridItem(row, refreshButton, 2, 0.0, false);
+        addGridItem(row, joinListedButton, 3, 0.0, false);
+        return row;
+    }
+
+    private void addGridItem(JPanel panel, JComponent component, int column, double weightX, boolean fillHorizontal) {
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = column;
+        gbc.gridy = 0;
+        gbc.weightx = weightX;
+        gbc.insets = new Insets(0, column == 0 ? 0 : 8, 0, 0);
+        gbc.fill = fillHorizontal ? GridBagConstraints.HORIZONTAL : GridBagConstraints.NONE;
+        gbc.anchor = GridBagConstraints.WEST;
+        panel.add(component, gbc);
     }
 
     private JScrollPane buildMovesSidebar() {
         movesArea.setEditable(false);
+        movesArea.setBackground(CARD_BG);
+        movesArea.setForeground(TEXT_PRIMARY);
+        movesArea.setFont(new Font("Monospaced", Font.BOLD, 14));
+        movesArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+
         JScrollPane scroll = new JScrollPane(movesArea);
-        scroll.setPreferredSize(new Dimension(180, 520));
-        scroll.setBorder(BorderFactory.createTitledBorder("Movimientos"));
+        scroll.setPreferredSize(new Dimension(235, 560));
+        scroll.setMinimumSize(new Dimension(210, 360));
+        scroll.getViewport().setBackground(CARD_BG);
+        TitledBorder border = BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                "Movimientos"
+        );
+        border.setTitleColor(ALERT_GOLD);
+        border.setTitleFont(new Font("SansSerif", Font.BOLD, 13));
+        scroll.setBorder(border);
+        scroll.setBackground(BG_DARK);
         return scroll;
+    }
+
+    private JPanel buildStatusBanner() {
+        JPanel banner = new JPanel(new BorderLayout());
+        banner.setBackground(CARD_BG);
+        banner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                BorderFactory.createEmptyBorder(10, 14, 10, 14)
+        ));
+        statusLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        statusLabel.setForeground(TEXT_PRIMARY);
+        banner.add(statusLabel, BorderLayout.CENTER);
+        return banner;
+    }
+
+    private JLabel styledLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.setForeground(TEXT_MUTED);
+        label.setFont(new Font("SansSerif", Font.BOLD, 12));
+        return label;
+    }
+
+    private void styleTextField(JTextField field) {
+        field.setBackground(INPUT_BG);
+        field.setForeground(TEXT_PRIMARY);
+        field.setCaretColor(TEXT_PRIMARY);
+        field.setFont(new Font("SansSerif", Font.BOLD, 13));
+        field.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                BorderFactory.createEmptyBorder(5, 8, 5, 8)
+        ));
+    }
+
+    private void styleComboBox(JComboBox<String> combo, int width, String prototype) {
+        combo.setPreferredSize(new Dimension(width, 32));
+        combo.setPrototypeDisplayValue(prototype);
+        combo.setBackground(INPUT_BG);
+        combo.setForeground(TEXT_PRIMARY);
+        combo.setFont(new Font("SansSerif", Font.BOLD, 12));
+        combo.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
+    }
+
+    private JButton styleButton(JButton button, java.awt.Color bg) {
+        button.setBackground(bg);
+        button.setForeground(java.awt.Color.WHITE);
+        button.setFont(new Font("SansSerif", Font.BOLD, 12));
+        button.setFocusPainted(false);
+        button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setBorderPainted(false);
+        button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        button.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+        return button;
     }
 
     private void handleCreateRoom() {
@@ -239,39 +365,68 @@ public final class LobbyFrame extends JFrame {
     }
 
     private void subscribeToRoom(String roomCode) {
-        syncGame.subscribe(roomCode, () -> SwingUtilities.invokeLater(this::refreshGameState));
+        syncGame.subscribe(roomCode, this::refreshGameState);
     }
 
     private void refreshGameState() {
-        if (activeRoom == null) return;
-        try {
-            renderGame(syncGame.current(activeRoom.gameId()));
-        } catch (RuntimeException e) {
-            showError(e.getMessage());
-        }
+        Room room = activeRoom;
+        if (room == null) return;
+        CompletableFuture.supplyAsync(() -> syncGame.current(room.gameId()))
+                .thenAccept(game -> SwingUtilities.invokeLater(() -> {
+                    if (activeRoom != null && activeRoom.gameId().equals(game.id())) {
+                        renderGame(game);
+                    }
+                }));
     }
 
     private void renderGame(Game game) {
+        if (shouldIgnoreUpdate(game)) {
+            return;
+        }
         currentGame = game;
         boolean active = game.state() == State.IN_PROGRESS;
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         updateDrawButton(game, active);
         String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
-        statusLabel.setForeground(game.inCheck() ? new java.awt.Color(200, 30, 45) : java.awt.Color.BLACK);
+        statusLabel.setForeground(resolveStatusColor(game));
         statusLabel.setText("Sala: " + activeRoom.code()
-                + " | Juegas con: " + side
-                + " | Turno: " + game.position().turn()
-                + " | Estado: " + game.state()
+                + "  |  Juegas con: " + side
+                + "  |  Turno: " + game.position().turn()
+                + "  |  Estado: " + game.state()
                 + buildAlertBanner(game));
         movesArea.setText(formatMoves(game.moves()));
         announceIfFinished(game);
+    }
+    private boolean shouldIgnoreUpdate(Game incoming) {
+        if (currentGame == null || !incoming.id().equals(currentGame.id())) {
+            return false;
+        }
+        if (incoming.moves().size() < currentGame.moves().size()) {
+            return true;
+        }
+        return incoming.moves().size() == currentGame.moves().size()
+                && incoming.state() == currentGame.state()
+                && incoming.drawOfferedBy().equals(currentGame.drawOfferedBy());
+    }
+    private java.awt.Color resolveStatusColor(Game game) {
+        if (game.state() == State.FINISHED) {
+            return ALERT_SUCCESS;
+        }
+        if (game.inCheck()) {
+            return ALERT_CHECK;
+        }
+        if (game.drawOfferedBy().isPresent()) {
+            return ALERT_GOLD;
+        }
+        return TEXT_PRIMARY;
     }
 
     private void updateDrawButton(Game game, boolean active) {
         if (!active) {
             drawButton.setEnabled(false);
             drawButton.setText("Ofrecer Tablas");
+            drawButton.setBackground(BTN_SLATE);
             return;
         }
         Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
@@ -279,29 +434,32 @@ public final class LobbyFrame extends JFrame {
         if (offeredBy.isEmpty()) {
             drawButton.setEnabled(true);
             drawButton.setText("Ofrecer Tablas");
+            drawButton.setBackground(BTN_AMBER);
         } else if (offeredBy.get() == localColor) {
             drawButton.setEnabled(false);
             drawButton.setText("Tablas ofrecidas...");
+            drawButton.setBackground(BTN_SLATE);
         } else {
             drawButton.setEnabled(true);
             drawButton.setText("¡Aceptar Tablas!");
+            drawButton.setBackground(BTN_EMERALD);
         }
     }
 
     private String buildAlertBanner(Game game) {
         if (game.isCheckmate()) {
-            return "  >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
+            return "   >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
         }
         if (game.state() == State.FINISHED) {
-            return "  >>> ¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")! <<<";
+            return "   >>> ¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")! <<<";
         }
         if (game.drawOfferedBy().isPresent()) {
             Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
             return game.drawOfferedBy().get() == localColor
-                    ? "  >>> Oferta de tablas enviada <<<"
-                    : "  >>> ¡EL RIVAL OFRECE TABLAS! Pulsa '¡Aceptar Tablas!' <<<";
+                    ? "   >>> Oferta de tablas enviada <<<"
+                    : "   >>> ¡EL RIVAL OFRECE TABLAS! Pulsa '¡Aceptar Tablas!' <<<";
         }
-        return game.inCheck() ? "  >>> ¡ESTÁS EN JAQUE! <<<" : "";
+        return game.inCheck() ? "   >>> ¡ESTÁS EN JAQUE! <<<" : "";
     }
 
     private void announceIfFinished(Game game) {
@@ -342,8 +500,8 @@ public final class LobbyFrame extends JFrame {
 
     private String formatTurnPair(int turnNumber, List<Move> moves, int index) {
         String whiteMove = moves.get(index).san();
-        String blackMove = index + 1 < moves.size() ? " " + moves.get(index + 1).san() : "";
-        return turnNumber + ". " + whiteMove + blackMove;
+        String blackMove = index + 1 < moves.size() ? "  " + moves.get(index + 1).san() : "";
+        return String.format("%2d. %-7s%s", turnNumber, whiteMove, blackMove);
     }
 
     private void showError(String message) {

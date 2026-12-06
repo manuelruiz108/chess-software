@@ -1,10 +1,11 @@
 package software.ulpgc.chess.architecture.model;
 
 import software.ulpgc.chess.architecture.model.board.Color;
+import software.ulpgc.chess.architecture.model.board.File;
 import software.ulpgc.chess.architecture.model.board.Piece;
+import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
 import java.util.Optional;
-import java.util.stream.Collectors;
 
 public record Position(
         Board board,
@@ -48,14 +49,32 @@ public record Position(
     }
 
     public String repetitionKey() {
-        String piecesKey = Square.all().stream()
-                .map(square -> pieceAt(square)
-                        .map(p -> square.notation() + ":" + p.color().name() + "_" + p.type().name())
-                        .orElse(""))
-                .filter(entry -> !entry.isEmpty())
-                .collect(Collectors.joining(","));
-        String ep = enPassantSquare().map(Square::notation).orElse("-");
-        return piecesKey + "|" + turn + "|" + castlingRight + "|" + ep;
+        StringBuilder sb = new StringBuilder(80);
+        for (Rank rank : Rank.values()) {
+            for (File file : File.values()) {
+                Square sq = Square.of(file, rank);
+                sb.append(pieceAt(sq).map(this::pieceCode).orElse('.'));
+            }
+        }
+        sb.append('|').append(turn == Color.WHITE ? 'W' : 'B')
+                .append('|').append(castlingRight.whiteKingSide() ? 'K' : '-')
+                .append(castlingRight.whiteQueenSide() ? 'Q' : '-')
+                .append(castlingRight.blackKingSide() ? 'k' : '-')
+                .append(castlingRight.blackQueenSide() ? 'q' : '-')
+                .append('|').append(enPassantSquare().map(Square::notation).orElse("-"));
+        return sb.toString();
+    }
+
+    private char pieceCode(Piece piece) {
+        char code = switch (piece.type()) {
+            case KING -> 'K';
+            case QUEEN -> 'Q';
+            case ROOK -> 'R';
+            case BISHOP -> 'B';
+            case KNIGHT -> 'N';
+            case PAWN -> 'P';
+        };
+        return piece.color() == Color.WHITE ? code : Character.toLowerCase(code);
     }
 
     private int nextHalfMoveClock(Move move) {
