@@ -154,6 +154,7 @@ public final class HistoryReplayPanel extends JPanel {
         if (replay == null) return;
         stepAction.run();
         refreshReplayView();
+        ChessSoundPlayer.playMove();
     }
 
     private void refreshReplayView() {

@@ -535,6 +535,8 @@ public final class LobbyFrame extends JFrame {
         if (shouldIgnoreUpdate(game)) {
             return;
         }
+        int previousMovesCount = currentGame == null ? -1 : currentGame.moves().size();
+        State previousState = currentGame == null ? null : currentGame.state();
         int previousChatSize = currentGame == null ? -1 : currentGame.chatMessages().size();
         currentGame = game;
         boolean active = game.state() == State.IN_PROGRESS;
@@ -554,9 +556,19 @@ public final class LobbyFrame extends JFrame {
             chatArea.setText(formatChat(game.chatMessages()));
             chatArea.setCaretPosition(chatArea.getDocument().getLength());
         }
+        triggerSoundIfChanged(game, previousMovesCount, previousState);
         announceIfFinished(game);
     }
-
+    private void triggerSoundIfChanged(Game game, int previousMovesCount, State previousState) {
+        if (previousMovesCount < 0) {
+            return;
+        }
+        boolean moveAdded = game.moves().size() > previousMovesCount;
+        boolean justFinished = game.state() == State.FINISHED && previousState != State.FINISHED;
+        if (moveAdded || justFinished) {
+            ChessSoundPlayer.playForGame(game);
+        }
+    }
     private String formatChat(List<ChatMessage> messages) {
         if (messages.isEmpty()) {
             return "Sin mensajes aún. ¡Saluda a tu rival!";
