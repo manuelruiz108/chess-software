@@ -7,6 +7,7 @@ import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.IntStream;
@@ -54,6 +55,20 @@ public final class Board {
 
     public Optional<Piece> pieceAt(Square square) {
         return Optional.ofNullable(pieces.get(square));
+    }
+
+    public Optional<Square> findKing(Color color) {
+        return pieces.entrySet().stream()
+                .filter(entry -> entry.getValue().isOwnedBy(color) && entry.getValue().isKing())
+                .map(Map.Entry::getKey)
+                .findFirst();
+    }
+
+    public List<Square> squaresOf(Color color) {
+        return pieces.entrySet().stream()
+                .filter(entry -> entry.getValue().isOwnedBy(color))
+                .map(Map.Entry::getKey)
+                .toList();
     }
 
     public boolean isClearBetween(Square from, Square to) {

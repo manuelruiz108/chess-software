@@ -186,15 +186,25 @@ public final class LobbyFrame extends JFrame {
     }
 
     private void renderGame(Game game) {
-        boardPanel.render(game.position().board());
+        boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
+        String alert = buildAlertBanner(game);
+        statusLabel.setForeground(game.inCheck() ? new java.awt.Color(200, 30, 45) : java.awt.Color.BLACK);
         statusLabel.setText("Sala: " + activeRoom.code()
                 + " | Juegas con: " + side
                 + " | Turno: " + game.position().turn()
-                + " | Estado: " + game.state());
+                + " | Estado: " + game.state()
+                + alert);
         movesArea.setText(formatMoves(game.moves()));
     }
-
+    private String buildAlertBanner(Game game) {
+        if (game.state() == software.ulpgc.chess.architecture.model.State.FINISHED) {
+            return game.inCheck()
+                    ? "  >>> ¡JAQUE MATE! GANAN " + game.position().turn().opposite() + " <<<"
+                    : "  >>> TABLAS POR AHOGADO <<<";
+        }
+        return game.inCheck() ? "  >>> ¡ESTÁS EN JAQUE! <<<" : "";
+    }
     private String formatMoves(List<Move> moves) {
         return moves.stream()
                 .map(move -> move.from().notation() + " -> " + move.to().notation())

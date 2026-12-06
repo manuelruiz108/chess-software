@@ -14,12 +14,14 @@ import java.awt.Font;
 import java.awt.GridLayout;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public final class ChessBoardPanel extends JPanel {
     private static final java.awt.Color LIGHT_SQUARE = new java.awt.Color(240, 217, 181);
     private static final java.awt.Color DARK_SQUARE = new java.awt.Color(181, 136, 99);
     private static final java.awt.Color SELECTED_SQUARE = new java.awt.Color(130, 151, 105);
+    private static final java.awt.Color CHECK_SQUARE = new java.awt.Color(220, 53, 69);
 
     private final Map<Square, JButton> buttons = new HashMap<>();
     private final BiConsumer<Square, Square> onMoveSelected;
@@ -36,10 +38,25 @@ public final class ChessBoardPanel extends JPanel {
     }
 
     public void render(Board board) {
+        render(board, false, Color.WHITE);
+    }
+
+    public void render(Board board, boolean inCheck, Color turn) {
+        Optional<Square> checkedKing = inCheck ? board.findKing(turn) : Optional.empty();
         buttons.forEach((square, button) -> {
             button.setText(board.pieceAt(square).map(this::glyphOf).orElse(""));
-            button.setBackground(square.equals(selected) ? SELECTED_SQUARE : baseColorOf(square));
+            button.setBackground(resolveBackground(square, checkedKing));
         });
+    }
+
+    private java.awt.Color resolveBackground(Square square, Optional<Square> checkedKing) {
+        if (checkedKing.map(square::equals).orElse(false)) {
+            return CHECK_SQUARE;
+        }
+        if (square.equals(selected)) {
+            return SELECTED_SQUARE;
+        }
+        return baseColorOf(square);
     }
 
     public void clearSelection() {

@@ -1,8 +1,19 @@
 package software.ulpgc.chess.architecture.model.board;
 
+import java.util.Arrays;
+import java.util.List;
+
 public record Square(File file, Rank rank) {
+    private static final List<Square> ALL_SQUARES = Arrays.stream(File.values())
+            .flatMap(file -> Arrays.stream(Rank.values()).map(rank -> new Square(file, rank)))
+            .toList();
+
     public static Square of(File file, Rank rank) {
         return new Square(file, rank);
+    }
+
+    public static List<Square> all() {
+        return ALL_SQUARES;
     }
 
     public static Square from(String algebraic) {

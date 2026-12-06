@@ -8,7 +8,7 @@ public final class OccupancyRule implements Rule {
     @Override
     public boolean test(Position position, Move move) {
         return position.pieceAt(move.to())
-                .map(target -> !target.isOwnedBy(position.turn()))
+                .map(target -> !target.isOwnedBy(position.turn()) && !target.isKing())
                 .orElse(true);
     }
 }
