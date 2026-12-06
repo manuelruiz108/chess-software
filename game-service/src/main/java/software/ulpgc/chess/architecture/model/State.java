@@ -1,4 +1,5 @@
 package software.ulpgc.chess.architecture.model;
 
-public class State {
+public enum State {
+    WAITING, IN_PROGRESS, FINISHED
 }

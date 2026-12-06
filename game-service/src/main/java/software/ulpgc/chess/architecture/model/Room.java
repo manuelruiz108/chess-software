@@ -1,4 +1,62 @@
 package software.ulpgc.chess.architecture.model;
 
-public class Room {
+import java.util.Optional;
+
+public final class Room {
+    private final String code;
+    private final String gameId;
+    private final String whitePlayer;
+    private final String blackPlayer;
+
+    private Room(String code, String gameId, String whitePlayer, String blackPlayer) {
+        this.code = code;
+        this.gameId = gameId;
+        this.whitePlayer = whitePlayer;
+        this.blackPlayer = blackPlayer;
+    }
+
+    public static Room open(String code, String gameId, String whitePlayer) {
+        return new Room(code, gameId, whitePlayer, null);
+    }
+
+    public static Room restore(String code, String gameId, String whitePlayer, String blackPlayer) {
+        return new Room(code, gameId, whitePlayer, blackPlayer);
+    }
+
+    public Room join(String opponent) {
+        if (opponent == null || opponent.isBlank()) {
+            throw new IllegalArgumentException("Player name is required");
+        }
+        if (isFull() || whitePlayer.equals(opponent)) {
+            throw new IllegalStateException("Room unavailable");
+        }
+        return new Room(code, gameId, whitePlayer, opponent);
+    }
+
+    public boolean isFull() {
+        return blackPlayer != null;
+    }
+
+    public boolean canMove(String player, Game game) {
+        return isFull() && switch (game.position().turn()) {
+            case WHITE -> whitePlayer.equals(player);
+            case BLACK -> blackPlayer.equals(player);
+        };
+    }
+
+    public String code() {
+        return code;
+    }
+
+    public String gameId() {
+        return gameId;
+    }
+
+    public String whitePlayer() {
+        return whitePlayer;
+    }
+
+    public Optional<String> blackPlayer() {
+        return Optional.ofNullable(blackPlayer);
+    }
 }
