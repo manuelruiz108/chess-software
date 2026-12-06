@@ -12,6 +12,8 @@ public interface ChessServicePort {
     List<Room> openRooms();
     Game sendMove(String roomCode, String player, String from, String to, Piece.Type promotion);
     Game offerDraw(String roomCode, String player);
+    Game resign(String roomCode, String player);
+    Game requestRematch(String roomCode, String player);
     Game checkTimeout(String roomCode);
     Game sendChatMessage(String roomCode, String player, String text);
     Game fetchGame(String gameId);

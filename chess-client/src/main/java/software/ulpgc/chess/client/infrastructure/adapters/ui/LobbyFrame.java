@@ -16,6 +16,8 @@ import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
 import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.client.architecture.usecases.OfferDrawUseCase;
+import software.ulpgc.chess.client.architecture.usecases.RematchUseCase;
+import software.ulpgc.chess.client.architecture.usecases.ResignUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SendChatUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import javax.swing.BorderFactory;
@@ -61,6 +63,8 @@ public final class LobbyFrame extends JFrame {
     private static final java.awt.Color BTN_EMERALD = new java.awt.Color(16, 185, 129);
     private static final java.awt.Color BTN_BLUE = new java.awt.Color(59, 130, 246);
     private static final java.awt.Color BTN_AMBER = new java.awt.Color(217, 119, 6);
+    private static final java.awt.Color BTN_CRIMSON = new java.awt.Color(220, 38, 38);
+    private static final java.awt.Color BTN_VIOLET = new java.awt.Color(124, 58, 237);
     private static final java.awt.Color BTN_SLATE = new java.awt.Color(71, 85, 105);
     private static final java.awt.Color ALERT_CHECK = new java.awt.Color(255, 107, 107);
     private static final java.awt.Color ALERT_GOLD = new java.awt.Color(251, 191, 36);
@@ -71,6 +75,8 @@ public final class LobbyFrame extends JFrame {
     private final ListRoomsUseCase listRooms;
     private final MakeMoveUseCase makeMove;
     private final OfferDrawUseCase offerDraw;
+    private final ResignUseCase resignGame;
+    private final RematchUseCase requestRematch;
     private final CheckTimeoutUseCase checkTimeout;
     private final SendChatUseCase sendChat;
     private final SyncGameUseCase syncGame;
@@ -80,6 +86,8 @@ public final class LobbyFrame extends JFrame {
     private final JTextField codeField = new JTextField(7);
     private final JComboBox<String> openRoomsCombo = new JComboBox<>();
     private final JButton drawButton = new JButton("Ofrecer Tablas");
+    private final JButton resignButton = new JButton("Rendirse");
+    private final JButton rematchButton = new JButton("Revancha");
     private final JLabel statusLabel = new JLabel("Crea una sala eligiendo tiempo o únete con un código");
     private final JTextArea movesArea = new JTextArea();
 
@@ -109,6 +117,8 @@ public final class LobbyFrame extends JFrame {
             ListRoomsUseCase listRooms,
             MakeMoveUseCase makeMove,
             OfferDrawUseCase offerDraw,
+            ResignUseCase resignGame,
+            RematchUseCase requestRematch,
             CheckTimeoutUseCase checkTimeout,
             SendChatUseCase sendChat,
             SyncGameUseCase syncGame) {
@@ -117,6 +127,8 @@ public final class LobbyFrame extends JFrame {
         this.listRooms = listRooms;
         this.makeMove = makeMove;
         this.offerDraw = offerDraw;
+        this.resignGame = resignGame;
+        this.requestRematch = requestRematch;
         this.checkTimeout = checkTimeout;
         this.sendChat = sendChat;
         this.syncGame = syncGame;
@@ -129,7 +141,7 @@ public final class LobbyFrame extends JFrame {
     private void configureWindow() {
         setTitle("Chess Software - ULPGC");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(950, 740));
+        setMinimumSize(new Dimension(1020, 750));
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(new Font("SansSerif", Font.BOLD, 13));
         tabs.setBackground(CARD_BG);
@@ -175,11 +187,17 @@ public final class LobbyFrame extends JFrame {
 
         JButton createButton = styleButton(new JButton("Crear Sala"), BTN_EMERALD);
         JButton joinButton = styleButton(new JButton("Unirse"), BTN_BLUE);
-        styleButton(drawButton, BTN_AMBER);
+        styleButton(drawButton, BTN_SLATE);
+        styleButton(resignButton, BTN_SLATE);
+        styleButton(rematchButton, BTN_SLATE);
         createButton.addActionListener(e -> handleCreateRoom());
         joinButton.addActionListener(e -> handleJoinRoom(codeField.getText()));
         drawButton.setEnabled(false);
         drawButton.addActionListener(e -> handleOfferDraw());
+        resignButton.setEnabled(false);
+        resignButton.addActionListener(e -> handleResign());
+        rematchButton.setEnabled(false);
+        rematchButton.addActionListener(e -> handleRematch());
 
         styleTextField(playerField);
         styleTextField(codeField);
@@ -194,6 +212,8 @@ public final class LobbyFrame extends JFrame {
         addGridItem(row, codeField, 6, 0.35, true);
         addGridItem(row, joinButton, 7, 0.0, false);
         addGridItem(row, drawButton, 8, 0.0, false);
+        addGridItem(row, resignButton, 9, 0.0, false);
+        addGridItem(row, rematchButton, 10, 0.0, false);
         return row;
     }
 
@@ -219,7 +239,7 @@ public final class LobbyFrame extends JFrame {
         gbc.gridx = column;
         gbc.gridy = 0;
         gbc.weightx = weightX;
-        gbc.insets = new Insets(0, column == 0 ? 0 : 8, 0, 0);
+        gbc.insets = new Insets(0, column == 0 ? 0 : 7, 0, 0);
         gbc.fill = fillHorizontal ? GridBagConstraints.HORIZONTAL : GridBagConstraints.NONE;
         gbc.anchor = GridBagConstraints.WEST;
         panel.add(component, gbc);
@@ -353,7 +373,7 @@ public final class LobbyFrame extends JFrame {
     }
 
     private void styleTimeCombo(JComboBox<TimeControl> combo) {
-        combo.setPreferredSize(new Dimension(145, 32));
+        combo.setPreferredSize(new Dimension(140, 32));
         combo.setBackground(INPUT_BG);
         combo.setForeground(TEXT_PRIMARY);
         combo.setFont(new Font("SansSerif", Font.BOLD, 12));
@@ -378,7 +398,7 @@ public final class LobbyFrame extends JFrame {
         button.setContentAreaFilled(true);
         button.setBorderPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+        button.setBorder(BorderFactory.createEmptyBorder(7, 11, 7, 11));
         return button;
     }
 
@@ -451,6 +471,51 @@ public final class LobbyFrame extends JFrame {
         } catch (RuntimeException e) {
             showError(e.getMessage());
         }
+    }
+
+    private void handleResign() {
+        if (activeRoom == null) {
+            return;
+        }
+        int confirm = JOptionPane.showConfirmDialog(
+                this,
+                "¿Seguro que deseas rendirte y dar la victoria al rival?",
+                "Confirmar rendición",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+        try {
+            renderGame(resignGame.execute(activeRoom.code(), localPlayer));
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleRematch() {
+        if (activeRoom == null) {
+            return;
+        }
+        try {
+            Game updated = requestRematch.execute(activeRoom.code(), localPlayer);
+            if (!updated.id().equals(activeRoom.gameId())) {
+                switchToRematchGame(updated);
+            } else {
+                renderGame(updated);
+            }
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void switchToRematchGame(Game nextGame) {
+        activeRoom = activeRoom.withNextGame(nextGame.id(), true);
+        currentGame = null;
+        gameOverAnnounced = false;
+        timeoutRequestInFlight.set(false);
+        renderGame(nextGame);
     }
 
     private void handleRefreshRooms() {
@@ -527,8 +592,24 @@ public final class LobbyFrame extends JFrame {
         if (room == null) return;
         CompletableFuture.supplyAsync(() -> syncGame.current(room.gameId()))
                 .thenAccept(game -> SwingUtilities.invokeLater(() -> {
-                    if (activeRoom != null && activeRoom.gameId().equals(game.id())) {
+                    if (activeRoom == null) {
+                        return;
+                    }
+                    if (game.nextGameId().isPresent() && game.id().equals(activeRoom.gameId())) {
+                        followNextGame(game.nextGameId().get());
+                        return;
+                    }
+                    if (activeRoom.gameId().equals(game.id())) {
                         renderGame(game);
+                    }
+                }));
+    }
+
+    private void followNextGame(String nextGameId) {
+        CompletableFuture.supplyAsync(() -> syncGame.current(nextGameId))
+                .thenAccept(nextGame -> SwingUtilities.invokeLater(() -> {
+                    if (activeRoom != null && !nextGame.id().equals(activeRoom.gameId())) {
+                        switchToRematchGame(nextGame);
                     }
                 }));
     }
@@ -544,9 +625,10 @@ public final class LobbyFrame extends JFrame {
         boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
         boardPanel.setOrientation(localIsWhite ? Color.WHITE : Color.BLACK);
         boolean active = game.state() == State.IN_PROGRESS;
+        boolean hasOpponent = game.lastTurnTimestamp() > 0L || !game.moves().isEmpty();
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
-        updateDrawButton(game, active);
+        updateActionButtons(game, active, hasOpponent);
         updateClocksDisplay();
         String side = localIsWhite ? "BLANCAS" : "NEGRAS";
         statusLabel.setForeground(resolveStatusColor(game));
@@ -563,6 +645,7 @@ public final class LobbyFrame extends JFrame {
         triggerSoundIfChanged(game, previousMovesCount, previousState);
         announceIfFinished(game);
     }
+
     private void triggerSoundIfChanged(Game game, int previousMovesCount, State previousState) {
         if (previousMovesCount < 0) {
             return;
@@ -573,6 +656,7 @@ public final class LobbyFrame extends JFrame {
             ChessSoundPlayer.playForGame(game);
         }
     }
+
     private String formatChat(List<ChatMessage> messages) {
         if (messages.isEmpty()) {
             return "Sin mensajes aún. ¡Saluda a tu rival!";
@@ -664,7 +748,9 @@ public final class LobbyFrame extends JFrame {
                 && incoming.chatMessages().size() == currentGame.chatMessages().size()
                 && incoming.state() == currentGame.state()
                 && incoming.lastTurnTimestamp() == currentGame.lastTurnTimestamp()
-                && incoming.drawOfferedBy().equals(currentGame.drawOfferedBy());
+                && incoming.drawOfferedBy().equals(currentGame.drawOfferedBy())
+                && incoming.rematchRequestedBy().equals(currentGame.rematchRequestedBy())
+                && incoming.nextGameId().equals(currentGame.nextGameId());
     }
 
     private java.awt.Color resolveStatusColor(Game game) {
@@ -674,25 +760,35 @@ public final class LobbyFrame extends JFrame {
         if (game.inCheck()) {
             return ALERT_CHECK;
         }
-        if (game.drawOfferedBy().isPresent()) {
+        if (game.drawOfferedBy().isPresent() || game.rematchRequestedBy().isPresent()) {
             return ALERT_GOLD;
         }
         return TEXT_PRIMARY;
     }
 
-    private void updateDrawButton(Game game, boolean active) {
+    private void updateActionButtons(Game game, boolean active, boolean hasOpponent) {
+        Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
         if (!active) {
             drawButton.setEnabled(false);
             drawButton.setText("Ofrecer Tablas");
             drawButton.setBackground(BTN_SLATE);
+            resignButton.setEnabled(false);
+            resignButton.setBackground(BTN_SLATE);
+            updateRematchButton(game, localColor);
             return;
         }
-        Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
+        rematchButton.setEnabled(false);
+        rematchButton.setText("Revancha");
+        rematchButton.setBackground(BTN_SLATE);
+
+        resignButton.setEnabled(hasOpponent);
+        resignButton.setBackground(hasOpponent ? BTN_CRIMSON : BTN_SLATE);
+
         Optional<Color> offeredBy = game.drawOfferedBy();
         if (offeredBy.isEmpty()) {
-            drawButton.setEnabled(true);
+            drawButton.setEnabled(hasOpponent);
             drawButton.setText("Ofrecer Tablas");
-            drawButton.setBackground(BTN_AMBER);
+            drawButton.setBackground(hasOpponent ? BTN_AMBER : BTN_SLATE);
         } else if (offeredBy.get() == localColor) {
             drawButton.setEnabled(false);
             drawButton.setText("Tablas ofrecidas...");
@@ -704,15 +800,32 @@ public final class LobbyFrame extends JFrame {
         }
     }
 
+    private void updateRematchButton(Game game, Color localColor) {
+        Optional<Color> requester = game.rematchRequestedBy();
+        if (requester.isEmpty()) {
+            rematchButton.setEnabled(true);
+            rematchButton.setText("Revancha");
+            rematchButton.setBackground(BTN_VIOLET);
+        } else if (requester.get() == localColor) {
+            rematchButton.setEnabled(false);
+            rematchButton.setText("Revancha pedida...");
+            rematchButton.setBackground(BTN_SLATE);
+        } else {
+            rematchButton.setEnabled(true);
+            rematchButton.setText("¡Aceptar Revancha!");
+            rematchButton.setBackground(BTN_EMERALD);
+        }
+    }
+
     private String buildAlertBanner(Game game) {
-        if (game.isTimeout()) {
-            return "   >>> ¡TIEMPO AGOTADO! Ganador: " + winnerLabel(game) + " <<<";
-        }
-        if (game.isCheckmate()) {
-            return "   >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
-        }
         if (game.state() == State.FINISHED) {
-            return "   >>> ¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")! <<<";
+            Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
+            String rematchNote = game.rematchRequestedBy()
+                    .map(req -> req == localColor
+                            ? " | Revancha solicitada..."
+                            : " | ¡EL RIVAL PIDE REVANCHA! Pulsa '¡Aceptar Revancha!'")
+                    .orElse("");
+            return "   >>> " + finishHeadline(game) + rematchNote + " <<<";
         }
         if (game.lastTurnTimestamp() <= 0L) {
             return "   >>> Esperando rival (el reloj arrancará al unirse) <<<";
@@ -726,13 +839,28 @@ public final class LobbyFrame extends JFrame {
         return game.inCheck() ? "   >>> ¡ESTÁS EN JAQUE! <<<" : "";
     }
 
+    private String finishHeadline(Game game) {
+        if (game.isResignation()) {
+            return "¡RENDICIÓN! Ganador: " + winnerLabel(game);
+        }
+        if (game.isTimeout()) {
+            return "¡TIEMPO AGOTADO! Ganador: " + winnerLabel(game);
+        }
+        if (game.isCheckmate()) {
+            return "¡JAQUE MATE! Ganador: " + winnerLabel(game);
+        }
+        return "¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")!";
+    }
+
     private void announceIfFinished(Game game) {
         if (game.state() != State.FINISHED || gameOverAnnounced) {
             return;
         }
         gameOverAnnounced = true;
         String message;
-        if (game.isTimeout()) {
+        if (game.isResignation()) {
+            message = "La partida ha finalizado por rendición. Ganador: " + winnerLabel(game);
+        } else if (game.isTimeout()) {
             message = "¡Tiempo agotado! Ganador: " + winnerLabel(game);
         } else if (game.isCheckmate()) {
             message = "¡Jaque mate! Ganador: " + winnerLabel(game);

@@ -116,4 +116,41 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
         notifyRoom(roomCode);
         return updated;
     }
+    @Override
+    public Game resign(String roomCode, String player) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        Color sender = room.colorOf(player)
+                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
+        Game updated = games.get(room.gameId()).resign(sender);
+        games.put(updated.id(), updated);
+        notifyRoom(roomCode);
+        return updated;
+    }
+
+    @Override
+    public Game requestRematch(String roomCode, String player) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        Color sender = room.colorOf(player)
+                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
+        Game current = games.get(room.gameId());
+        if (current.nextGameId().isPresent()) {
+            return games.get(current.nextGameId().get());
+        }
+        if (current.rematchRequestedBy().isEmpty() || current.rematchRequestedBy().get() == sender) {
+            Game requested = current.requestRematch(sender);
+            games.put(requested.id(), requested);
+            notifyRoom(roomCode);
+            return requested;
+        }
+        Game nextGame = Game.create(UUID.randomUUID().toString(), current.timeControl())
+                .startClock(System.currentTimeMillis());
+        Room rotated = room.withNextGame(nextGame.id(), true);
+        games.put(current.id(), current.linkNextGame(nextGame.id()));
+        games.put(nextGame.id(), nextGame);
+        rooms.put(roomCode, rotated);
+        notifyRoom(roomCode);
+        return nextGame;
+    }
 }

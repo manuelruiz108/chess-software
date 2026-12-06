@@ -75,6 +75,15 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         Color drawOfferedBy = root.has("drawOfferedBy") && !root.get("drawOfferedBy").isJsonNull()
                 ? Color.valueOf(root.get("drawOfferedBy").getAsString())
                 : null;
+        Color resignedBy = root.has("resignedBy") && !root.get("resignedBy").isJsonNull()
+                ? Color.valueOf(root.get("resignedBy").getAsString())
+                : null;
+        Color rematchRequestedBy = root.has("rematchRequestedBy") && !root.get("rematchRequestedBy").isJsonNull()
+                ? Color.valueOf(root.get("rematchRequestedBy").getAsString())
+                : null;
+        String nextGameId = root.has("nextGameId") && !root.get("nextGameId").isJsonNull()
+                ? root.get("nextGameId").getAsString()
+                : null;
         boolean inCheck = root.has("inCheck") && root.get("inCheck").getAsBoolean();
         boolean timeout = root.has("timeout") && root.get("timeout").getAsBoolean();
         TimeControl timeControl = root.has("timeControl")
@@ -90,6 +99,9 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 result,
                 drawReason,
                 drawOfferedBy,
+                resignedBy,
+                rematchRequestedBy,
+                nextGameId,
                 inCheck,
                 timeout,
                 timeControl,
@@ -135,6 +147,9 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.addProperty("result", game.result().name());
         root.addProperty("drawReason", game.drawReason().name());
         root.addProperty("drawOfferedBy", game.drawOfferedBy().map(Color::name).orElse(null));
+        root.addProperty("resignedBy", game.resignedBy().map(Color::name).orElse(null));
+        root.addProperty("rematchRequestedBy", game.rematchRequestedBy().map(Color::name).orElse(null));
+        root.addProperty("nextGameId", game.nextGameId().orElse(null));
         root.addProperty("inCheck", game.inCheck());
         root.addProperty("timeout", game.isTimeout());
         root.addProperty("timeControl", game.timeControl().name());

@@ -7,6 +7,8 @@ import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
 import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.client.architecture.usecases.OfferDrawUseCase;
+import software.ulpgc.chess.client.architecture.usecases.RematchUseCase;
+import software.ulpgc.chess.client.architecture.usecases.ResignUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SendChatUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import software.ulpgc.chess.client.infrastructure.adapters.FakeChessServiceAdapter;
@@ -23,12 +25,16 @@ public final class ClientMain {
         ListRoomsUseCase listRooms = new ListRoomsUseCase(gateway);
         MakeMoveUseCase makeMove = new MakeMoveUseCase(gateway);
         OfferDrawUseCase offerDraw = new OfferDrawUseCase(gateway);
+        ResignUseCase resignGame = new ResignUseCase(gateway);
+        RematchUseCase requestRematch = new RematchUseCase(gateway);
         CheckTimeoutUseCase checkTimeout = new CheckTimeoutUseCase(gateway);
         SendChatUseCase sendChat = new SendChatUseCase(gateway);
         SyncGameUseCase syncGame = new SyncGameUseCase(gateway);
 
-        SwingUtilities.invokeLater(() ->
-                new LobbyFrame(createRoom, joinRoom, listRooms, makeMove, offerDraw, checkTimeout, sendChat, syncGame).setVisible(true));
+        SwingUtilities.invokeLater(() -> new LobbyFrame(
+                createRoom, joinRoom, listRooms, makeMove, offerDraw,
+                resignGame, requestRematch, checkTimeout, sendChat, syncGame
+        ).setVisible(true));
     }
 
     private static ChessServicePort createGateway(List<String> args) {

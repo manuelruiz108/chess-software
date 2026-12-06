@@ -34,6 +34,15 @@ public final class Room {
         return new Room(code, gameId, whitePlayer, opponent);
     }
 
+    public Room withNextGame(String nextGameId, boolean swapSides) {
+        if (!isFull()) {
+            throw new IllegalStateException("La sala no tiene dos jugadores");
+        }
+        return swapSides
+                ? new Room(code, nextGameId, blackPlayer, whitePlayer)
+                : new Room(code, nextGameId, whitePlayer, blackPlayer);
+    }
+
     public boolean isFull() {
         return blackPlayer != null;
     }

@@ -239,4 +239,16 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
         String body = gson.toJson(Map.of("player", player, "text", text));
         return codec.deserialize(post("/rooms/" + roomCode + "/chat", body));
     }
+
+    @Override
+    public Game resign(String roomCode, String player) {
+        String body = gson.toJson(Map.of("player", player));
+        return codec.deserialize(post("/rooms/" + roomCode + "/resign", body));
+    }
+
+    @Override
+    public Game requestRematch(String roomCode, String player) {
+        String body = gson.toJson(Map.of("player", player));
+        return codec.deserialize(post("/rooms/" + roomCode + "/rematch", body));
+    }
 }
