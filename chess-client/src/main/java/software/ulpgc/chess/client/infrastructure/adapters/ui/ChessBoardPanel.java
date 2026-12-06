@@ -35,11 +35,18 @@ public final class ChessBoardPanel extends JPanel {
     private final Map<Square, JButton> buttons = new HashMap<>();
     private final List<JLabel> coordinateLabels = new ArrayList<>();
     private final JPanel boardContainer = new JPanel(new BorderLayout(4, 4));
+    private final JPanel gridPanel = new JPanel(new GridLayout(8, 8));
     private final JPanel ranksBar = new JPanel(new GridLayout(8, 1));
     private final JPanel filesBar = new JPanel(new BorderLayout(4, 0));
+    private final JPanel filesPanel = new JPanel(new GridLayout(1, 8));
     private final JLabel cornerLabel = new JLabel();
     private final BiConsumer<Square, Square> onMoveSelected;
     private final boolean interactive;
+
+    private Color orientation = Color.WHITE;
+    private Board lastBoard = Board.standard();
+    private boolean lastInCheck;
+    private Color lastTurn = Color.WHITE;
     private boolean playable;
     private Square selected;
     private int lastPieceFontSize = -1;
@@ -54,6 +61,7 @@ public final class ChessBoardPanel extends JPanel {
         setMinimumSize(new Dimension(360, 360));
         configureContainer();
         add(boardContainer);
+        rebuildBoardLayout();
         render(Board.standard());
     }
 
@@ -63,9 +71,60 @@ public final class ChessBoardPanel extends JPanel {
                 BorderFactory.createLineBorder(FRAME_BORDER, 1, true),
                 BorderFactory.createEmptyBorder(8, 8, 8, 8)
         ));
-        boardContainer.add(buildRanksBar(), BorderLayout.WEST);
-        boardContainer.add(buildBoardGrid(), BorderLayout.CENTER);
-        boardContainer.add(buildFilesBar(), BorderLayout.SOUTH);
+        gridPanel.setBorder(BorderFactory.createLineBorder(FRAME_BORDER, 2));
+        ranksBar.setOpaque(false);
+        filesBar.setOpaque(false);
+        filesPanel.setOpaque(false);
+        filesBar.add(cornerLabel, BorderLayout.WEST);
+        filesBar.add(filesPanel, BorderLayout.CENTER);
+
+        boardContainer.add(ranksBar, BorderLayout.WEST);
+        boardContainer.add(gridPanel, BorderLayout.CENTER);
+        boardContainer.add(filesBar, BorderLayout.SOUTH);
+    }
+
+    public void setOrientation(Color side) {
+        Color target = side == null ? Color.WHITE : side;
+        if (this.orientation == target) {
+            return;
+        }
+        this.orientation = target;
+        this.selected = null;
+        this.lastPieceFontSize = -1;
+        rebuildBoardLayout();
+        render(lastBoard, lastInCheck, lastTurn);
+        revalidate();
+        repaint();
+    }
+
+    private void rebuildBoardLayout() {
+        buttons.clear();
+        coordinateLabels.clear();
+        gridPanel.removeAll();
+        ranksBar.removeAll();
+        filesPanel.removeAll();
+
+        Rank[] ranks = Rank.values();
+        File[] files = File.values();
+        boolean whiteBottom = orientation == Color.WHITE;
+
+        for (int r = 0; r < 8; r++) {
+            int rankIndex = whiteBottom ? (7 - r) : r;
+            Rank rank = ranks[rankIndex];
+            ranksBar.add(coordinateLabel(String.valueOf(rankIndex + 1)));
+            for (int f = 0; f < 8; f++) {
+                int fileIndex = whiteBottom ? f : (7 - f);
+                Square square = Square.of(files[fileIndex], rank);
+                JButton button = createSquareButton(square);
+                buttons.put(square, button);
+                gridPanel.add(button);
+            }
+        }
+
+        for (int f = 0; f < 8; f++) {
+            int fileIndex = whiteBottom ? f : (7 - f);
+            filesPanel.add(coordinateLabel(files[fileIndex].name().toLowerCase()));
+        }
     }
 
     @Override
@@ -111,6 +170,9 @@ public final class ChessBoardPanel extends JPanel {
     }
 
     public void render(Board board, boolean inCheck, Color turn) {
+        this.lastBoard = board;
+        this.lastInCheck = inCheck;
+        this.lastTurn = turn;
         Optional<Square> checkedKing = inCheck ? board.findKing(turn) : Optional.empty();
         buttons.forEach((square, button) -> {
             button.setText(board.pieceAt(square).map(this::glyphOf).orElse(""));
@@ -120,42 +182,6 @@ public final class ChessBoardPanel extends JPanel {
 
     public void clearSelection() {
         selected = null;
-    }
-
-    private JPanel buildBoardGrid() {
-        JPanel grid = new JPanel(new GridLayout(8, 8));
-        grid.setBorder(BorderFactory.createLineBorder(FRAME_BORDER, 2));
-        Rank[] ranks = Rank.values();
-        File[] files = File.values();
-        for (int row = ranks.length - 1; row >= 0; row--) {
-            for (File file : files) {
-                Square square = Square.of(file, ranks[row]);
-                JButton button = createSquareButton(square);
-                buttons.put(square, button);
-                grid.add(button);
-            }
-        }
-        return grid;
-    }
-
-    private JPanel buildRanksBar() {
-        ranksBar.setOpaque(false);
-        for (int row = 8; row >= 1; row--) {
-            ranksBar.add(coordinateLabel(String.valueOf(row)));
-        }
-        return ranksBar;
-    }
-
-    private JPanel buildFilesBar() {
-        filesBar.setOpaque(false);
-        JPanel filesPanel = new JPanel(new GridLayout(1, 8));
-        filesPanel.setOpaque(false);
-        for (File file : File.values()) {
-            filesPanel.add(coordinateLabel(file.name().toLowerCase()));
-        }
-        filesBar.add(cornerLabel, BorderLayout.WEST);
-        filesBar.add(filesPanel, BorderLayout.CENTER);
-        return filesBar;
     }
 
     private JLabel coordinateLabel(String text) {

@@ -391,6 +391,7 @@ public final class LobbyFrame extends JFrame {
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
+            boardPanel.setOrientation(Color.WHITE);
             enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -407,6 +408,7 @@ public final class LobbyFrame extends JFrame {
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
+            boardPanel.setOrientation(activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK);
             enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -539,12 +541,14 @@ public final class LobbyFrame extends JFrame {
         State previousState = currentGame == null ? null : currentGame.state();
         int previousChatSize = currentGame == null ? -1 : currentGame.chatMessages().size();
         currentGame = game;
+        boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
+        boardPanel.setOrientation(localIsWhite ? Color.WHITE : Color.BLACK);
         boolean active = game.state() == State.IN_PROGRESS;
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         updateDrawButton(game, active);
         updateClocksDisplay();
-        String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
+        String side = localIsWhite ? "BLANCAS" : "NEGRAS";
         statusLabel.setForeground(resolveStatusColor(game));
         statusLabel.setText("Sala: " + activeRoom.code()
                 + "  |  Ritmo: " + game.timeControl().label()
