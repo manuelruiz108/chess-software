@@ -234,4 +234,9 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
             return "Error HTTP " + status;
         }
     }
+    @Override
+    public Game sendChatMessage(String roomCode, String player, String text) {
+        String body = gson.toJson(Map.of("player", player, "text", text));
+        return codec.deserialize(post("/rooms/" + roomCode + "/chat", body));
+    }
 }

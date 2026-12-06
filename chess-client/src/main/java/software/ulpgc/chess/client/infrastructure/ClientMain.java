@@ -7,6 +7,7 @@ import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
 import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.client.architecture.usecases.OfferDrawUseCase;
+import software.ulpgc.chess.client.architecture.usecases.SendChatUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import software.ulpgc.chess.client.infrastructure.adapters.FakeChessServiceAdapter;
 import software.ulpgc.chess.client.infrastructure.adapters.HttpChessServiceAdapter;
@@ -23,10 +24,11 @@ public final class ClientMain {
         MakeMoveUseCase makeMove = new MakeMoveUseCase(gateway);
         OfferDrawUseCase offerDraw = new OfferDrawUseCase(gateway);
         CheckTimeoutUseCase checkTimeout = new CheckTimeoutUseCase(gateway);
+        SendChatUseCase sendChat = new SendChatUseCase(gateway);
         SyncGameUseCase syncGame = new SyncGameUseCase(gateway);
 
         SwingUtilities.invokeLater(() ->
-                new LobbyFrame(createRoom, joinRoom, listRooms, makeMove, offerDraw, checkTimeout, syncGame).setVisible(true));
+                new LobbyFrame(createRoom, joinRoom, listRooms, makeMove, offerDraw, checkTimeout, sendChat, syncGame).setVisible(true));
     }
 
     private static ChessServicePort createGateway(List<String> args) {

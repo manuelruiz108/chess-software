@@ -13,6 +13,7 @@ public interface ChessServicePort {
     Game sendMove(String roomCode, String player, String from, String to, Piece.Type promotion);
     Game offerDraw(String roomCode, String player);
     Game checkTimeout(String roomCode);
+    Game sendChatMessage(String roomCode, String player, String text);
     Game fetchGame(String gameId);
     List<Game> fetchHistory();
     void subscribeRoom(String roomCode, Runnable onUpdate);

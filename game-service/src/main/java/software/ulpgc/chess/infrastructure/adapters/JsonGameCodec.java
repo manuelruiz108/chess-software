@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import software.ulpgc.chess.architecture.model.Board;
 import software.ulpgc.chess.architecture.model.CastlingRight;
+import software.ulpgc.chess.architecture.model.ChatMessage;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Position;
@@ -96,7 +97,8 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 blackTime,
                 lastTimestamp,
                 readMoves(root.getAsJsonArray("moves")),
-                readHistory(root)
+                readHistory(root),
+                readChat(root)
         );
     }
 
@@ -145,7 +147,38 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.add("board", writeBoard(game.position().board()));
         root.add("moves", writeMoves(game.moves()));
         root.add("positionHistory", writeHistory(game.positionHistory()));
+        root.add("chat", writeChat(game.chatMessages()));
         return root;
+    }
+
+    private JsonArray writeChat(List<ChatMessage> messages) {
+        JsonArray array = new JsonArray();
+        messages.forEach(msg -> {
+            JsonObject item = new JsonObject();
+            item.addProperty("sender", msg.sender());
+            item.addProperty("color", msg.color().name());
+            item.addProperty("text", msg.text());
+            item.addProperty("timestamp", msg.timestamp());
+            array.add(item);
+        });
+        return array;
+    }
+
+    private List<ChatMessage> readChat(JsonObject root) {
+        if (!root.has("chat")) {
+            return List.of();
+        }
+        List<ChatMessage> messages = new ArrayList<>();
+        root.getAsJsonArray("chat").forEach(element -> {
+            JsonObject item = element.getAsJsonObject();
+            messages.add(new ChatMessage(
+                    item.get("sender").getAsString(),
+                    Color.valueOf(item.get("color").getAsString()),
+                    item.get("text").getAsString(),
+                    item.get("timestamp").getAsLong()
+            ));
+        });
+        return messages;
     }
 
     private JsonArray writeHistory(List<String> history) {

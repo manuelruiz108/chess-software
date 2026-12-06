@@ -105,4 +105,15 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
         Runnable listener = listeners.get(roomCode);
         if (listener != null) listener.run();
     }
+    @Override
+    public Game sendChatMessage(String roomCode, String player, String text) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        Color senderColor = room.colorOf(player)
+                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
+        Game updated = games.get(room.gameId()).sendMessage(player, senderColor, text);
+        games.put(updated.id(), updated);
+        notifyRoom(roomCode);
+        return updated;
+    }
 }

@@ -9,6 +9,7 @@ import software.ulpgc.chess.architecture.operations.JoinRoomOperation;
 import software.ulpgc.chess.architecture.operations.ListRoomsOperation;
 import software.ulpgc.chess.architecture.operations.OfferDrawOperation;
 import software.ulpgc.chess.architecture.operations.RetrieveGameOperation;
+import software.ulpgc.chess.architecture.operations.SendChatOperation;
 import software.ulpgc.chess.architecture.operations.TimeoutOperation;
 import software.ulpgc.chess.architecture.operations.UpdateGameOperation;
 import software.ulpgc.chess.architecture.ports.in.CheckTimeoutUseCase;
@@ -19,6 +20,7 @@ import software.ulpgc.chess.architecture.ports.in.JoinRoomUseCase;
 import software.ulpgc.chess.architecture.ports.in.ListRoomsUseCase;
 import software.ulpgc.chess.architecture.ports.in.OfferDrawUseCase;
 import software.ulpgc.chess.architecture.ports.in.PlayMoveUseCase;
+import software.ulpgc.chess.architecture.ports.in.SendChatMessageUseCase;
 import software.ulpgc.chess.architecture.ports.out.GameStore;
 import software.ulpgc.chess.architecture.ports.out.Input;
 import software.ulpgc.chess.architecture.ports.out.Output;
@@ -31,6 +33,7 @@ import software.ulpgc.chess.architecture.usecases.JoinRoom;
 import software.ulpgc.chess.architecture.usecases.ListRooms;
 import software.ulpgc.chess.architecture.usecases.OfferDraw;
 import software.ulpgc.chess.architecture.usecases.PlayMove;
+import software.ulpgc.chess.architecture.usecases.SendChatMessage;
 import software.ulpgc.chess.infrastructure.adapters.JavalinContextInput;
 import software.ulpgc.chess.infrastructure.adapters.JavalinContextOutput;
 import software.ulpgc.chess.infrastructure.adapters.JsonGameCodec;
@@ -54,6 +57,7 @@ public final class Main {
         PlayMoveUseCase playMove = new PlayMove(roomStore, gameStore, MoveValidator.defaultRules(), notifier);
         OfferDrawUseCase offerDraw = new OfferDraw(roomStore, gameStore, notifier);
         CheckTimeoutUseCase checkTimeout = new CheckTimeout(roomStore, gameStore, notifier);
+        SendChatMessageUseCase sendChat = new SendChatMessage(roomStore, gameStore, notifier);
         GetGameUseCase getGame = new GetGame(gameStore);
         GetHistoryUseCase getHistory = new GetHistory(gameStore);
 
@@ -66,6 +70,7 @@ public final class Main {
                 .post("/rooms/{code}/moves", ctx -> new UpdateGameOperation(inputOf(ctx, codec), outputOf(ctx), playMove, codec).execute())
                 .post("/rooms/{code}/draw", ctx -> new OfferDrawOperation(inputOf(ctx, codec), outputOf(ctx), offerDraw, codec).execute())
                 .post("/rooms/{code}/timeout", ctx -> new TimeoutOperation(inputOf(ctx, codec), outputOf(ctx), checkTimeout, codec).execute())
+                .post("/rooms/{code}/chat", ctx -> new SendChatOperation(inputOf(ctx, codec), outputOf(ctx), sendChat, codec).execute())
                 .get("/games/{id}", ctx -> new RetrieveGameOperation(inputOf(ctx, codec), outputOf(ctx), getGame, getHistory, codec).execute())
                 .get("/games", ctx -> new RetrieveGameOperation(inputOf(ctx, codec), outputOf(ctx), getGame, getHistory, codec).execute())
                 .ws("/ws/rooms/{code}", notifier::register)

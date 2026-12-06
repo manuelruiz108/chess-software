@@ -1,5 +1,6 @@
 package software.ulpgc.chess.client.infrastructure.adapters.ui;
 
+import software.ulpgc.chess.architecture.model.ChatMessage;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
@@ -15,6 +16,7 @@ import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
 import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
 import software.ulpgc.chess.client.architecture.usecases.OfferDrawUseCase;
+import software.ulpgc.chess.client.architecture.usecases.SendChatUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -70,6 +72,7 @@ public final class LobbyFrame extends JFrame {
     private final MakeMoveUseCase makeMove;
     private final OfferDrawUseCase offerDraw;
     private final CheckTimeoutUseCase checkTimeout;
+    private final SendChatUseCase sendChat;
     private final SyncGameUseCase syncGame;
 
     private final JTextField playerField = new JTextField(10);
@@ -79,6 +82,10 @@ public final class LobbyFrame extends JFrame {
     private final JButton drawButton = new JButton("Ofrecer Tablas");
     private final JLabel statusLabel = new JLabel("Crea una sala eligiendo tiempo o únete con un código");
     private final JTextArea movesArea = new JTextArea();
+
+    private final JTextArea chatArea = new JTextArea();
+    private final JTextField chatInputField = new JTextField();
+    private final JButton sendChatButton = new JButton("Enviar");
 
     private final JPanel topClockCard = new JPanel(new BorderLayout(4, 2));
     private final JLabel topClockTitle = new JLabel("Rival (NEGRAS)");
@@ -103,6 +110,7 @@ public final class LobbyFrame extends JFrame {
             MakeMoveUseCase makeMove,
             OfferDrawUseCase offerDraw,
             CheckTimeoutUseCase checkTimeout,
+            SendChatUseCase sendChat,
             SyncGameUseCase syncGame) {
         this.createRoom = createRoom;
         this.joinRoom = joinRoom;
@@ -110,6 +118,7 @@ public final class LobbyFrame extends JFrame {
         this.makeMove = makeMove;
         this.offerDraw = offerDraw;
         this.checkTimeout = checkTimeout;
+        this.sendChat = sendChat;
         this.syncGame = syncGame;
         this.boardPanel = new ChessBoardPanel(this::onMoveAttempt, true);
         timeControlCombo.setSelectedItem(TimeControl.FIVE_MINUTES);
@@ -120,7 +129,7 @@ public final class LobbyFrame extends JFrame {
     private void configureWindow() {
         setTitle("Chess Software - ULPGC");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(920, 730));
+        setMinimumSize(new Dimension(950, 740));
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(new Font("SansSerif", Font.BOLD, 13));
         tabs.setBackground(CARD_BG);
@@ -219,14 +228,19 @@ public final class LobbyFrame extends JFrame {
     private JPanel buildRightSidebar() {
         JPanel sidebar = new JPanel(new BorderLayout(8, 8));
         sidebar.setBackground(BG_DARK);
-        sidebar.setPreferredSize(new Dimension(250, 560));
-        sidebar.setMinimumSize(new Dimension(230, 360));
+        sidebar.setPreferredSize(new Dimension(285, 580));
+        sidebar.setMinimumSize(new Dimension(260, 400));
 
         configureClockCard(topClockCard, topClockTitle, topClockValue);
         configureClockCard(bottomClockCard, bottomClockTitle, bottomClockValue);
 
+        JPanel centerStack = new JPanel(new GridLayout(2, 1, 0, 8));
+        centerStack.setOpaque(false);
+        centerStack.add(buildMovesScroll());
+        centerStack.add(buildChatPanel());
+
         sidebar.add(topClockCard, BorderLayout.NORTH);
-        sidebar.add(buildMovesScroll(), BorderLayout.CENTER);
+        sidebar.add(centerStack, BorderLayout.CENTER);
         sidebar.add(bottomClockCard, BorderLayout.SOUTH);
         return sidebar;
     }
@@ -249,20 +263,62 @@ public final class LobbyFrame extends JFrame {
         movesArea.setEditable(false);
         movesArea.setBackground(CARD_BG);
         movesArea.setForeground(TEXT_PRIMARY);
-        movesArea.setFont(new Font("Monospaced", Font.BOLD, 14));
-        movesArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        movesArea.setFont(new Font("Monospaced", Font.BOLD, 13));
+        movesArea.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
 
         JScrollPane scroll = new JScrollPane(movesArea);
         scroll.getViewport().setBackground(CARD_BG);
-        TitledBorder border = BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
-                "Movimientos"
-        );
-        border.setTitleColor(ALERT_GOLD);
-        border.setTitleFont(new Font("SansSerif", Font.BOLD, 13));
-        scroll.setBorder(border);
+        scroll.setBorder(titledCardBorder("Movimientos", ALERT_GOLD));
         scroll.setBackground(BG_DARK);
         return scroll;
+    }
+
+    private JPanel buildChatPanel() {
+        JPanel panel = new JPanel(new BorderLayout(4, 6));
+        panel.setBackground(CARD_BG);
+        panel.setBorder(titledCardBorder("Chat de Partida", ALERT_SUCCESS));
+
+        chatArea.setEditable(false);
+        chatArea.setLineWrap(true);
+        chatArea.setWrapStyleWord(true);
+        chatArea.setBackground(CARD_BG);
+        chatArea.setForeground(TEXT_PRIMARY);
+        chatArea.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        chatArea.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+
+        JScrollPane chatScroll = new JScrollPane(chatArea);
+        chatScroll.setBorder(BorderFactory.createEmptyBorder());
+        chatScroll.getViewport().setBackground(CARD_BG);
+
+        JPanel inputRow = new JPanel(new BorderLayout(6, 0));
+        inputRow.setOpaque(false);
+        inputRow.setBorder(BorderFactory.createEmptyBorder(0, 6, 6, 6));
+
+        styleTextField(chatInputField);
+        chatInputField.setEnabled(false);
+        chatInputField.addActionListener(e -> handleSendChat());
+
+        styleButton(sendChatButton, BTN_BLUE);
+        sendChatButton.setEnabled(false);
+        sendChatButton.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
+        sendChatButton.addActionListener(e -> handleSendChat());
+
+        inputRow.add(chatInputField, BorderLayout.CENTER);
+        inputRow.add(sendChatButton, BorderLayout.EAST);
+
+        panel.add(chatScroll, BorderLayout.CENTER);
+        panel.add(inputRow, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private TitledBorder titledCardBorder(String title, java.awt.Color titleColor) {
+        TitledBorder border = BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                title
+        );
+        border.setTitleColor(titleColor);
+        border.setTitleFont(new Font("SansSerif", Font.BOLD, 13));
+        return border;
     }
 
     private JPanel buildStatusBanner() {
@@ -335,6 +391,7 @@ public final class LobbyFrame extends JFrame {
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
+            enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
         } catch (RuntimeException e) {
@@ -350,11 +407,37 @@ public final class LobbyFrame extends JFrame {
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
+            enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
         } catch (RuntimeException e) {
             showError(e.getMessage());
         }
+    }
+
+    private void enableChatControls(boolean enabled) {
+        chatInputField.setEnabled(enabled);
+        sendChatButton.setEnabled(enabled);
+    }
+
+    private void handleSendChat() {
+        if (activeRoom == null) {
+            return;
+        }
+        String text = chatInputField.getText().trim();
+        if (text.isEmpty()) {
+            return;
+        }
+        chatInputField.setText("");
+        CompletableFuture.supplyAsync(() -> sendChat.execute(activeRoom.code(), localPlayer, text))
+                .whenComplete((updated, error) -> SwingUtilities.invokeLater(() -> {
+                    if (error != null) {
+                        Throwable cause = error.getCause() != null ? error.getCause() : error;
+                        showError(cause.getMessage());
+                    } else if (updated != null) {
+                        renderGame(updated);
+                    }
+                }));
     }
 
     private void handleOfferDraw() {
@@ -452,6 +535,7 @@ public final class LobbyFrame extends JFrame {
         if (shouldIgnoreUpdate(game)) {
             return;
         }
+        int previousChatSize = currentGame == null ? -1 : currentGame.chatMessages().size();
         currentGame = game;
         boolean active = game.state() == State.IN_PROGRESS;
         boardPanel.setPlayable(active);
@@ -466,7 +550,22 @@ public final class LobbyFrame extends JFrame {
                 + "  |  Turno: " + game.position().turn()
                 + buildAlertBanner(game));
         movesArea.setText(formatMoves(game.moves()));
+        if (game.chatMessages().size() != previousChatSize) {
+            chatArea.setText(formatChat(game.chatMessages()));
+            chatArea.setCaretPosition(chatArea.getDocument().getLength());
+        }
         announceIfFinished(game);
+    }
+
+    private String formatChat(List<ChatMessage> messages) {
+        if (messages.isEmpty()) {
+            return "Sin mensajes aún. ¡Saluda a tu rival!";
+        }
+        return messages.stream()
+                .map(msg -> "[" + msg.formattedTime() + "] "
+                        + (msg.color() == Color.WHITE ? "\u2654 " : "\u265A ")
+                        + msg.sender() + ": " + msg.text())
+                .collect(Collectors.joining("\n"));
     }
 
     private void updateClocksDisplay() {
@@ -546,6 +645,7 @@ public final class LobbyFrame extends JFrame {
             return true;
         }
         return incoming.moves().size() == currentGame.moves().size()
+                && incoming.chatMessages().size() == currentGame.chatMessages().size()
                 && incoming.state() == currentGame.state()
                 && incoming.lastTurnTimestamp() == currentGame.lastTurnTimestamp()
                 && incoming.drawOfferedBy().equals(currentGame.drawOfferedBy());

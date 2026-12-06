@@ -32,6 +32,7 @@ public final class Game implements Iterable<Move> {
     private final long lastTurnTimestamp;
     private final List<Move> moves;
     private final List<String> positionHistory;
+    private final List<ChatMessage> chatMessages;
 
     private Game(
             String id,
@@ -47,7 +48,8 @@ public final class Game implements Iterable<Move> {
             long blackTimeMillis,
             long lastTurnTimestamp,
             List<Move> moves,
-            List<String> positionHistory) {
+            List<String> positionHistory,
+            List<ChatMessage> chatMessages) {
         this.id = id;
         this.position = position;
         this.state = state;
@@ -62,6 +64,7 @@ public final class Game implements Iterable<Move> {
         this.lastTurnTimestamp = lastTurnTimestamp;
         this.moves = List.copyOf(moves);
         this.positionHistory = List.copyOf(positionHistory);
+        this.chatMessages = List.copyOf(chatMessages);
     }
 
     public static Game create(String id) {
@@ -85,7 +88,8 @@ public final class Game implements Iterable<Move> {
                 control.initialMillis(),
                 0L,
                 List.of(),
-                List.of(initial.repetitionKey())
+                List.of(initial.repetitionKey()),
+                List.of()
         );
     }
 
@@ -104,12 +108,35 @@ public final class Game implements Iterable<Move> {
             long lastTurnTimestamp,
             List<Move> moves,
             List<String> positionHistory) {
+        return restore(
+                id, position, state, result, drawReason, drawOfferedBy,
+                inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis,
+                lastTurnTimestamp, moves, positionHistory, List.of()
+        );
+    }
+
+    public static Game restore(
+            String id,
+            Position position,
+            State state,
+            Result result,
+            DrawReason drawReason,
+            Color drawOfferedBy,
+            boolean inCheck,
+            boolean timeout,
+            TimeControl timeControl,
+            long whiteTimeMillis,
+            long blackTimeMillis,
+            long lastTurnTimestamp,
+            List<Move> moves,
+            List<String> positionHistory,
+            List<ChatMessage> chatMessages) {
         TimeControl control = timeControl == null ? TimeControl.FIVE_MINUTES : timeControl;
         List<String> history = positionHistory.isEmpty() ? List.of(position.repetitionKey()) : positionHistory;
         return new Game(
                 id, position, state, result, drawReason, drawOfferedBy,
                 inCheck, timeout, control, whiteTimeMillis, blackTimeMillis,
-                lastTurnTimestamp, moves, history
+                lastTurnTimestamp, moves, history, chatMessages
         );
     }
 
@@ -186,6 +213,17 @@ public final class Game implements Iterable<Move> {
         return withDrawOfferedBy(sender);
     }
 
+    public Game sendMessage(String sender, Color color, String text) {
+        ChatMessage message = ChatMessage.of(sender, color, text, System.currentTimeMillis());
+        List<ChatMessage> updated = new ArrayList<>(chatMessages);
+        updated.add(message);
+        return new Game(
+                id, position, state, result, drawReason, drawOfferedBy,
+                inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis,
+                lastTurnTimestamp, moves, positionHistory, updated
+        );
+    }
+
     public long remainingWhiteMillis(long nowMillis) {
         if (state != State.IN_PROGRESS || lastTurnTimestamp <= 0L || position.turn() != Color.WHITE) {
             return whiteTimeMillis;
@@ -205,7 +243,7 @@ public final class Game implements Iterable<Move> {
     private Game finishByTimeout(Result winner, long whiteLeft, long blackLeft, long nowMillis) {
         return new Game(
                 id, position, State.FINISHED, winner, DrawReason.NONE, null,
-                inCheck, true, timeControl, whiteLeft, blackLeft, nowMillis, moves, positionHistory
+                inCheck, true, timeControl, whiteLeft, blackLeft, nowMillis, moves, positionHistory, chatMessages
         );
     }
 
@@ -237,42 +275,42 @@ public final class Game implements Iterable<Move> {
         return new Game(
                 id, position, state, result, drawReason, drawOfferedBy,
                 inCheck, timeout, timeControl, nextWhiteMillis, nextBlackMillis,
-                nextTimestamp, moves, positionHistory
+                nextTimestamp, moves, positionHistory, chatMessages
         );
     }
 
     public Game withPosition(Position next) {
-        return new Game(id, next, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, next, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     public Game withPositionHistory(List<String> next) {
-        return new Game(id, position, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, next);
+        return new Game(id, position, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, next, chatMessages);
     }
 
     public Game withDrawOfferedBy(Color next) {
-        return new Game(id, position, state, result, drawReason, next, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, position, state, result, drawReason, next, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     public Game withInCheck(boolean next) {
-        return new Game(id, position, state, result, drawReason, drawOfferedBy, next, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, position, state, result, drawReason, drawOfferedBy, next, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     public Game withState(State next) {
-        return new Game(id, position, next, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, position, next, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     public Game withResult(Result next) {
-        return new Game(id, position, state, next, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, position, state, next, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     public Game withDrawReason(DrawReason next) {
-        return new Game(id, position, state, result, next, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory);
+        return new Game(id, position, state, result, next, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, moves, positionHistory, chatMessages);
     }
 
     private Game append(Move move) {
         List<Move> updated = new ArrayList<>(moves);
         updated.add(move);
-        return new Game(id, position, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, updated, positionHistory);
+        return new Game(id, position, state, result, drawReason, drawOfferedBy, inCheck, timeout, timeControl, whiteTimeMillis, blackTimeMillis, lastTurnTimestamp, updated, positionHistory, chatMessages);
     }
 
     public String id() {
@@ -333,6 +371,10 @@ public final class Game implements Iterable<Move> {
 
     public List<String> positionHistory() {
         return positionHistory;
+    }
+
+    public List<ChatMessage> chatMessages() {
+        return chatMessages;
     }
 
     @Override
