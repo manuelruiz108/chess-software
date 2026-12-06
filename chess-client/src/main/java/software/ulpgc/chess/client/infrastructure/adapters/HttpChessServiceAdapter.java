@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import software.ulpgc.chess.infrastructure.adapters.JsonGameCodec;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletionStage;
@@ -56,9 +58,15 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
     }
 
     @Override
-    public Game sendMove(String roomCode, String player, String from, String to) {
-        String body = gson.toJson(Map.of("player", player, "from", from, "to", to));
-        return codec.deserialize(post("/rooms/" + roomCode + "/moves", body));
+    public Game sendMove(String roomCode, String player, String from, String to, Piece.Type promotion) {
+        Map<String, String> payload = new HashMap<>();
+        payload.put("player", player);
+        payload.put("from", from);
+        payload.put("to", to);
+        if (promotion != null) {
+            payload.put("promotion", promotion.name());
+        }
+        return codec.deserialize(post("/rooms/" + roomCode + "/moves", gson.toJson(payload)));
     }
 
     @Override

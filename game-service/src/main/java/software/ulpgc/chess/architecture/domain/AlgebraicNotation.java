@@ -38,7 +38,8 @@ public final class AlgebraicNotation {
         String capturePrefix = moving.hasType(Piece.Type.PAWN) && capture
                 ? move.from().file().name().toLowerCase()
                 : "";
-        return pieceSymbol + disambiguation + capturePrefix + (capture ? "x" : "") + move.to().notation();
+        String promotionSuffix = move.promotion() != null ? "=" + pieceLetter(move.promotion()) : "";
+        return pieceSymbol + disambiguation + capturePrefix + (capture ? "x" : "") + move.to().notation() + promotionSuffix;
     }
 
     private static boolean isCapture(Position position, Move move, Piece moving) {

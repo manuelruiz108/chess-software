@@ -25,7 +25,7 @@ public final class UpdateGameOperation implements Operation {
     @Override
     public void execute() {
         try {
-            Move move = Move.parse(input.param("from"), input.param("to"));
+            Move move = Move.parse(input.param("from"), input.param("to"), input.param("promotion"));
             Game updated = playMove.execute(input.param("code"), input.param("player"), move);
             output.status(200).send(serializer.serialize(updated));
         } catch (NoSuchElementException e) {

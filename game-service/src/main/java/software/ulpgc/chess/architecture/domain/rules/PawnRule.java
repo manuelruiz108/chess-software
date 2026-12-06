@@ -6,8 +6,16 @@ import software.ulpgc.chess.architecture.model.Position;
 import software.ulpgc.chess.architecture.model.board.Color;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.architecture.model.board.Rank;
+import java.util.Set;
 
 public final class PawnRule implements Rule {
+    private static final Set<Piece.Type> PROMOTABLE = Set.of(
+            Piece.Type.QUEEN,
+            Piece.Type.ROOK,
+            Piece.Type.BISHOP,
+            Piece.Type.KNIGHT
+    );
+
     @Override
     public boolean test(Position position, Move move) {
         return position.pieceAt(move.from())
@@ -20,9 +28,19 @@ public final class PawnRule implements Rule {
         int direction = pawn.color() == Color.WHITE ? 1 : -1;
         int fileDelta = move.from().fileDeltaTo(move.to());
         int rankDelta = move.from().rankDeltaTo(move.to());
-        return isSingleAdvance(position, move, fileDelta, rankDelta, direction)
+        boolean validStep = isSingleAdvance(position, move, fileDelta, rankDelta, direction)
                 || isDoubleAdvance(position, move, pawn, fileDelta, rankDelta, direction)
                 || isDiagonalCapture(position, move, pawn, fileDelta, rankDelta, direction);
+        return validStep && isValidPromotion(move, pawn.color());
+    }
+
+    private boolean isValidPromotion(Move move, Color color) {
+        Rank promotionRank = color == Color.WHITE ? Rank.R8 : Rank.R1;
+        boolean reachesLastRank = move.to().rank() == promotionRank;
+        if (!reachesLastRank) {
+            return move.promotion() == null;
+        }
+        return move.promotion() != null && PROMOTABLE.contains(move.promotion());
     }
 
     private boolean isSingleAdvance(Position position, Move move, int fileDelta, int rankDelta, int direction) {

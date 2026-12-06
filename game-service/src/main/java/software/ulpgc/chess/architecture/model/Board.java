@@ -53,15 +53,24 @@ public final class Board {
         Board base = isEnPassantMove(moving, move)
                 ? remove(Square.of(move.to().file(), move.from().rank()))
                 : this;
-        Board moved = base.remove(move.from()).put(move.to(), moving);
+        Piece placed = resolvePlacedPiece(moving, move);
+        Board moved = base.remove(move.from()).put(move.to(), placed);
         return isCastlingMove(moving, move) ? moveCastlingRook(moved, move) : moved;
     }
+
+    private Piece resolvePlacedPiece(Piece moving, Move move) {
+        if (!moving.hasType(Piece.Type.PAWN) || move.promotion() == null) {
+            return moving;
+        }
+        return Piece.of(move.promotion(), moving.color());
+    }
+
     private boolean isEnPassantMove(Piece moving, Move move) {
         return moving.hasType(Piece.Type.PAWN)
                 && move.from().fileDeltaTo(move.to()) != 0
                 && pieceAt(move.to()).isEmpty();
     }
-    
+
     private boolean isCastlingMove(Piece moving, Move move) {
         return moving.isKing() && Math.abs(move.from().fileDeltaTo(move.to())) == 2;
     }

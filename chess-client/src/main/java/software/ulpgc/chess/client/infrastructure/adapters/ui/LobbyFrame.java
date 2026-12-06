@@ -4,6 +4,9 @@ import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
 import software.ulpgc.chess.architecture.model.State;
+import software.ulpgc.chess.architecture.model.board.Color;
+import software.ulpgc.chess.architecture.model.board.Piece;
+import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
 import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
@@ -27,6 +30,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -45,6 +49,7 @@ public final class LobbyFrame extends JFrame {
     private final ChessBoardPanel boardPanel;
 
     private Room activeRoom;
+    private Game currentGame;
     private String localPlayer;
     private boolean gameOverAnnounced;
 
@@ -125,6 +130,7 @@ public final class LobbyFrame extends JFrame {
         try {
             localPlayer = playerField.getText().trim();
             activeRoom = createRoom.execute(localPlayer);
+            currentGame = null;
             gameOverAnnounced = false;
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
@@ -138,6 +144,7 @@ public final class LobbyFrame extends JFrame {
         try {
             localPlayer = playerField.getText().trim();
             activeRoom = joinRoom.execute(code, localPlayer);
+            currentGame = null;
             gameOverAnnounced = false;
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
@@ -169,12 +176,47 @@ public final class LobbyFrame extends JFrame {
             return;
         }
         try {
-            Game updated = makeMove.execute(activeRoom.code(), localPlayer, from, to);
+            Piece.Type promotion = null;
+            if (isPromotionMove(from, to)) {
+                Optional<Piece.Type> chosen = askPromotionPiece();
+                if (chosen.isEmpty()) {
+                    boardPanel.clearSelection();
+                    return;
+                }
+                promotion = chosen.get();
+            }
+            Game updated = makeMove.execute(activeRoom.code(), localPlayer, from, to, promotion);
             renderGame(updated);
         } catch (RuntimeException e) {
             boardPanel.clearSelection();
             showError(e.getMessage());
         }
+    }
+
+    private boolean isPromotionMove(Square from, Square to) {
+        if (currentGame == null) {
+            return false;
+        }
+        return currentGame.position().pieceAt(from)
+                .filter(piece -> piece.hasType(Piece.Type.PAWN))
+                .map(piece -> to.rank() == (piece.color() == Color.WHITE ? Rank.R8 : Rank.R1))
+                .orElse(false);
+    }
+
+    private Optional<Piece.Type> askPromotionPiece() {
+        String[] options = {"Dama (Q)", "Torre (R)", "Alfil (B)", "Caballo (N)"};
+        Piece.Type[] types = {Piece.Type.QUEEN, Piece.Type.ROOK, Piece.Type.BISHOP, Piece.Type.KNIGHT};
+        int choice = JOptionPane.showOptionDialog(
+                this,
+                "Elige pieza para coronar el peón:",
+                "Promoción de peón",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]
+        );
+        return choice >= 0 && choice < types.length ? Optional.of(types[choice]) : Optional.empty();
     }
 
     private void subscribeToRoom(String roomCode) {
@@ -191,6 +233,7 @@ public final class LobbyFrame extends JFrame {
     }
 
     private void renderGame(Game game) {
+        currentGame = game;
         boolean active = game.state() == State.IN_PROGRESS;
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
@@ -235,15 +278,17 @@ public final class LobbyFrame extends JFrame {
     }
 
     private String formatMoves(List<Move> moves) {
-        return java.util.stream.IntStream.iterate(0, i -> i < moves.size(), i -> i + 2)
+        return IntStream.iterate(0, i -> i < moves.size(), i -> i + 2)
                 .mapToObj(i -> formatTurnPair(i / 2 + 1, moves, i))
                 .collect(Collectors.joining("\n"));
     }
+
     private String formatTurnPair(int turnNumber, List<Move> moves, int index) {
         String whiteMove = moves.get(index).san();
         String blackMove = index + 1 < moves.size() ? " " + moves.get(index + 1).san() : "";
         return turnNumber + ". " + whiteMove + blackMove;
     }
+
     private void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Aviso", JOptionPane.WARNING_MESSAGE);
     }

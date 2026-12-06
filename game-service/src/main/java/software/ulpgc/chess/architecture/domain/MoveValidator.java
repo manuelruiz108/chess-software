@@ -11,9 +11,11 @@ import software.ulpgc.chess.architecture.domain.rules.RookRule;
 import software.ulpgc.chess.architecture.domain.rules.TurnRule;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Position;
+import software.ulpgc.chess.architecture.model.board.Piece;
+import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 public final class MoveValidator {
     private final List<Rule> rules;
@@ -59,7 +61,13 @@ public final class MoveValidator {
 
     public boolean isValid(Position position, Move move) {
         return !move.from().equals(move.to())
+                && isPromotionAllowed(position, move)
                 && rules.stream().allMatch(rule -> rule.test(position, move));
+    }
+
+    private boolean isPromotionAllowed(Position position, Move move) {
+        return move.promotion() == null
+                || position.pieceAt(move.from()).map(piece -> piece.hasType(Piece.Type.PAWN)).orElse(false);
     }
 
     public boolean isInCheck(Position position) {
@@ -76,7 +84,14 @@ public final class MoveValidator {
 
     public boolean hasLegalMoves(Position position) {
         return position.board().squaresOf(position.turn()).stream()
-                .flatMap(from -> Square.all().stream().map(to -> Move.of(from, to)))
+                .flatMap(from -> Square.all().stream().flatMap(to -> candidateMoves(from, to)))
                 .anyMatch(move -> isValid(position, move));
+    }
+
+    private Stream<Move> candidateMoves(Square from, Square to) {
+        if (to.rank() == Rank.R1 || to.rank() == Rank.R8) {
+            return Stream.of(Move.of(from, to), Move.of(from, to, Piece.Type.QUEEN));
+        }
+        return Stream.of(Move.of(from, to));
     }
 }

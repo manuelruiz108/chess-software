@@ -4,6 +4,7 @@ import software.ulpgc.chess.architecture.domain.MoveValidator;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import java.util.HashMap;
 import java.util.List;
@@ -42,14 +43,15 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
     }
 
     @Override
-    public Game sendMove(String roomCode, String player, String from, String to) {
+    public Game sendMove(String roomCode, String player, String from, String to, Piece.Type promotion) {
         Room room = rooms.get(roomCode);
         if (room == null) throw new NoSuchElementException("Sala no encontrada");
         Game current = games.get(room.gameId());
         if (!room.canMove(player, current)) {
             throw new IllegalStateException("No es tu turno o falta el rival");
         }
-        Game updated = current.play(Move.parse(from, to), validator);
+        String promotionName = promotion != null ? promotion.name() : null;
+        Game updated = current.play(Move.parse(from, to, promotionName), validator);
         games.put(updated.id(), updated);
         notifyRoom(roomCode);
         return updated;
