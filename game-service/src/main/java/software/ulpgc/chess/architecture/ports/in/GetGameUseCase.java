@@ -1,4 +1,7 @@
 package software.ulpgc.chess.architecture.ports.in;
 
-public class GetGameUseCase {
+import software.ulpgc.chess.architecture.model.Game;
+
+public interface GetGameUseCase {
+    Game execute(String gameId);
 }

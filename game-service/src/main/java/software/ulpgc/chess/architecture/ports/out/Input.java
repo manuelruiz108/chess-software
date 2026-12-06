@@ -1,4 +1,6 @@
 package software.ulpgc.chess.architecture.ports.out;
 
-public class Input {
+public interface Input {
+    String param(String key);
+    String body();
 }

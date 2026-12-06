@@ -1,4 +1,6 @@
 package software.ulpgc.chess.architecture.ports.out;
 
-public class Output {
+public interface Output {
+    Output status(int code);
+    void send(String payload);
 }

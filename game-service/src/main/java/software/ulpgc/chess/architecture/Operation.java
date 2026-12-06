@@ -1,4 +1,5 @@
 package software.ulpgc.chess.architecture;
 
-public class Operation {
+public interface Operation {
+    void execute();
 }

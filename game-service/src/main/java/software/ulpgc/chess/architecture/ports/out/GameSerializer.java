@@ -1,4 +1,9 @@
 package software.ulpgc.chess.architecture.ports.out;
 
-public class GameSerializer {
+import software.ulpgc.chess.architecture.model.Game;
+import java.util.List;
+
+public interface GameSerializer {
+    String serialize(Game game);
+    String serializeList(List<Game> games);
 }
