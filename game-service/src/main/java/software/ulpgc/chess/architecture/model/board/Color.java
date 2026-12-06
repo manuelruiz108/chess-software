@@ -1,4 +1,9 @@
 package software.ulpgc.chess.architecture.model.board;
 
-public class Color {
+public enum Color {
+    WHITE, BLACK;
+
+    public Color opposite() {
+        return this == WHITE ? BLACK : WHITE;
+    }
 }
