@@ -53,10 +53,14 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
     @Override
     public Game deserialize(String raw) {
         JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+        Square enPassant = root.has("enPassant") && !root.get("enPassant").isJsonNull()
+                ? Square.from(root.get("enPassant").getAsString())
+                : null;
         Position position = new Position(
                 readBoard(root.getAsJsonObject("board")),
                 Color.valueOf(root.get("turn").getAsString()),
-                CastlingRight.all()
+                readCastling(root),
+                enPassant
         );
         Game.Result result = root.has("result")
                 ? Game.Result.valueOf(root.get("result").getAsString())
@@ -104,11 +108,32 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.addProperty("state", game.state().name());
         root.addProperty("result", game.result().name());
         root.addProperty("inCheck", game.inCheck());
+        root.addProperty("enPassant", game.position().enPassantSquare().map(Square::notation).orElse(null));
+        root.add("castling", writeCastling(game.position().castlingRight()));
         root.add("board", writeBoard(game.position().board()));
         root.add("moves", writeMoves(game.moves()));
         return root;
     }
 
+    private JsonObject writeCastling(CastlingRight right) {
+        JsonObject json = new JsonObject();
+        json.addProperty("wk", right.whiteKingSide());
+        json.addProperty("wq", right.whiteQueenSide());
+        json.addProperty("bk", right.blackKingSide());
+        json.addProperty("bq", right.blackQueenSide());
+        return json;
+    }
+
+    private CastlingRight readCastling(JsonObject root) {
+        if (!root.has("castling")) return CastlingRight.all();
+        JsonObject c = root.getAsJsonObject("castling");
+        return new CastlingRight(
+                c.get("wk").getAsBoolean(),
+                c.get("wq").getAsBoolean(),
+                c.get("bk").getAsBoolean(),
+                c.get("bq").getAsBoolean()
+        );
+    }
     private JsonObject writeBoard(Board board) {
         JsonObject squares = new JsonObject();
         board.asMap().forEach((square, piece) -> {

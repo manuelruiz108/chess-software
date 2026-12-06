@@ -30,7 +30,8 @@ public final class MoveValidator {
     }
 
     public static MoveValidator defaultRules() {
-        List<Rule> geometryRules = List.of(
+        CheckDetector detector = new CheckDetector(attackRules());
+        List<Rule> fullRules = List.of(
                 new TurnRule(),
                 new OccupancyRule(),
                 new PawnRule(),
@@ -38,11 +39,9 @@ public final class MoveValidator {
                 new KnightRule(),
                 new BishopRule(),
                 new QueenRule(),
-                new KingRule()
+                new KingRule(detector),
+                new KingSafetyRule(detector)
         );
-        CheckDetector detector = new CheckDetector(attackRules());
-        List<Rule> fullRules = new ArrayList<>(geometryRules);
-        fullRules.add(new KingSafetyRule(detector));
         return new MoveValidator(fullRules, detector);
     }
 

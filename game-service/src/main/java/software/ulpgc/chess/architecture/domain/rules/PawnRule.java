@@ -39,8 +39,15 @@ public final class PawnRule implements Rule {
     }
 
     private boolean isDiagonalCapture(Position position, Move move, Piece pawn, int fileDelta, int rankDelta, int direction) {
-        return Math.abs(fileDelta) == 1
-                && rankDelta == direction
-                && position.pieceAt(move.to()).map(target -> !target.isOwnedBy(pawn.color())).orElse(false);
+        if (Math.abs(fileDelta) != 1 || rankDelta != direction) {
+            return false;
+        }
+        boolean normalCapture = position.pieceAt(move.to())
+                .map(target -> !target.isOwnedBy(pawn.color()))
+                .orElse(false);
+        boolean enPassantCapture = position.enPassantSquare()
+                .map(move.to()::equals)
+                .orElse(false);
+        return normalCapture || enPassantCapture;
     }
 }

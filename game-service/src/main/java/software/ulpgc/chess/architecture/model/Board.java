@@ -50,9 +50,29 @@ public final class Board {
     public Board move(Move move) {
         Piece moving = pieceAt(move.from())
                 .orElseThrow(() -> new IllegalArgumentException("Empty origin square"));
-        return remove(move.from()).put(move.to(), moving);
+        Board base = isEnPassantMove(moving, move)
+                ? remove(Square.of(move.to().file(), move.from().rank()))
+                : this;
+        Board moved = base.remove(move.from()).put(move.to(), moving);
+        return isCastlingMove(moving, move) ? moveCastlingRook(moved, move) : moved;
+    }
+    private boolean isEnPassantMove(Piece moving, Move move) {
+        return moving.hasType(Piece.Type.PAWN)
+                && move.from().fileDeltaTo(move.to()) != 0
+                && pieceAt(move.to()).isEmpty();
+    }
+    
+    private boolean isCastlingMove(Piece moving, Move move) {
+        return moving.isKing() && Math.abs(move.from().fileDeltaTo(move.to())) == 2;
     }
 
+    private Board moveCastlingRook(Board board, Move kingMove) {
+        boolean kingSide = kingMove.from().fileDeltaTo(kingMove.to()) > 0;
+        Rank rank = kingMove.from().rank();
+        Square rookFrom = Square.of(kingSide ? File.H : File.A, rank);
+        Square rookTo = Square.of(kingSide ? File.F : File.D, rank);
+        return board.move(Move.of(rookFrom, rookTo));
+    }
     public Optional<Piece> pieceAt(Square square) {
         return Optional.ofNullable(pieces.get(square));
     }
