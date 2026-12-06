@@ -12,6 +12,7 @@ import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
 import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
+import software.ulpgc.chess.client.architecture.usecases.OfferDrawUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -39,11 +40,13 @@ public final class LobbyFrame extends JFrame {
     private final JoinRoomUseCase joinRoom;
     private final ListRoomsUseCase listRooms;
     private final MakeMoveUseCase makeMove;
+    private final OfferDrawUseCase offerDraw;
     private final SyncGameUseCase syncGame;
 
     private final JTextField playerField = new JTextField(10);
     private final JTextField codeField = new JTextField(7);
     private final JComboBox<String> openRoomsCombo = new JComboBox<>();
+    private final JButton drawButton = new JButton("Ofrecer Tablas");
     private final JLabel statusLabel = new JLabel("Crea una sala o únete con un código");
     private final JTextArea movesArea = new JTextArea();
     private final ChessBoardPanel boardPanel;
@@ -58,11 +61,13 @@ public final class LobbyFrame extends JFrame {
             JoinRoomUseCase joinRoom,
             ListRoomsUseCase listRooms,
             MakeMoveUseCase makeMove,
+            OfferDrawUseCase offerDraw,
             SyncGameUseCase syncGame) {
         this.createRoom = createRoom;
         this.joinRoom = joinRoom;
         this.listRooms = listRooms;
         this.makeMove = makeMove;
+        this.offerDraw = offerDraw;
         this.syncGame = syncGame;
         this.boardPanel = new ChessBoardPanel(this::onMoveAttempt, true);
         configureWindow();
@@ -96,12 +101,15 @@ public final class LobbyFrame extends JFrame {
         JButton joinButton = new JButton("Unirse");
         createButton.addActionListener(e -> handleCreateRoom());
         joinButton.addActionListener(e -> handleJoinRoom(codeField.getText()));
+        drawButton.setEnabled(false);
+        drawButton.addActionListener(e -> handleOfferDraw());
         row1.add(new JLabel("Jugador:"));
         row1.add(playerField);
         row1.add(createButton);
         row1.add(new JLabel("Código:"));
         row1.add(codeField);
         row1.add(joinButton);
+        row1.add(drawButton);
 
         JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton refreshButton = new JButton("Listar Abiertas");
@@ -149,6 +157,17 @@ public final class LobbyFrame extends JFrame {
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
             refreshGameState();
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleOfferDraw() {
+        if (activeRoom == null) {
+            return;
+        }
+        try {
+            renderGame(offerDraw.execute(activeRoom.code(), localPlayer));
         } catch (RuntimeException e) {
             showError(e.getMessage());
         }
@@ -237,6 +256,7 @@ public final class LobbyFrame extends JFrame {
         boolean active = game.state() == State.IN_PROGRESS;
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
+        updateDrawButton(game, active);
         String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
         statusLabel.setForeground(game.inCheck() ? new java.awt.Color(200, 30, 45) : java.awt.Color.BLACK);
         statusLabel.setText("Sala: " + activeRoom.code()
@@ -248,12 +268,38 @@ public final class LobbyFrame extends JFrame {
         announceIfFinished(game);
     }
 
+    private void updateDrawButton(Game game, boolean active) {
+        if (!active) {
+            drawButton.setEnabled(false);
+            drawButton.setText("Ofrecer Tablas");
+            return;
+        }
+        Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
+        Optional<Color> offeredBy = game.drawOfferedBy();
+        if (offeredBy.isEmpty()) {
+            drawButton.setEnabled(true);
+            drawButton.setText("Ofrecer Tablas");
+        } else if (offeredBy.get() == localColor) {
+            drawButton.setEnabled(false);
+            drawButton.setText("Tablas ofrecidas...");
+        } else {
+            drawButton.setEnabled(true);
+            drawButton.setText("¡Aceptar Tablas!");
+        }
+    }
+
     private String buildAlertBanner(Game game) {
         if (game.isCheckmate()) {
             return "  >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
         }
         if (game.state() == State.FINISHED) {
-            return "  >>> ¡TABLAS POR AHOGADO! <<<";
+            return "  >>> ¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")! <<<";
+        }
+        if (game.drawOfferedBy().isPresent()) {
+            Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
+            return game.drawOfferedBy().get() == localColor
+                    ? "  >>> Oferta de tablas enviada <<<"
+                    : "  >>> ¡EL RIVAL OFRECE TABLAS! Pulsa '¡Aceptar Tablas!' <<<";
         }
         return game.inCheck() ? "  >>> ¡ESTÁS EN JAQUE! <<<" : "";
     }
@@ -265,8 +311,19 @@ public final class LobbyFrame extends JFrame {
         gameOverAnnounced = true;
         String message = game.isCheckmate()
                 ? "¡Jaque mate! Ganador: " + winnerLabel(game)
-                : "La partida ha terminado en tablas por ahogado.";
+                : "La partida ha terminado en tablas por " + drawReasonLabel(game.drawReason()) + ".";
         JOptionPane.showMessageDialog(this, message, "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private String drawReasonLabel(Game.DrawReason reason) {
+        return switch (reason) {
+            case STALEMATE -> "rey ahogado";
+            case INSUFFICIENT_MATERIAL -> "insuficiencia de material";
+            case THREEFOLD_REPETITION -> "triple repetición";
+            case FIFTY_MOVE_RULE -> "regla de los 50 movimientos";
+            case AGREEMENT -> "acuerdo mutuo";
+            default -> "empate";
+        };
     }
 
     private String winnerLabel(Game game) {

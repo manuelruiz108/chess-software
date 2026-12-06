@@ -94,8 +94,11 @@ public final class HistoryReplayPanel extends JPanel {
     private record GameItem(Game game) {
         @Override
         public String toString() {
+            String detail = game.result() == Game.Result.DRAW
+                    ? game.result() + " (" + game.drawReason() + ")"
+                    : game.result().name();
             return game.id().substring(0, Math.min(8, game.id().length()))
-                    + " [" + game.state() + " | " + game.result() + " - " + game.moves().size() + " jugadas]";
+                    + " [" + game.state() + " | " + detail + " - " + game.moves().size() + " jugadas]";
         }
     }
 }

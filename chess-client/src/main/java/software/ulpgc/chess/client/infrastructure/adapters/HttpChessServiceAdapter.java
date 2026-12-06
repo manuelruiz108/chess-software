@@ -152,4 +152,9 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
             return "Error HTTP " + status;
         }
     }
+    @Override
+    public Game offerDraw(String roomCode, String player) {
+        String body = gson.toJson(Map.of("player", player));
+        return codec.deserialize(post("/rooms/" + roomCode + "/draw", body));
+    }
 }

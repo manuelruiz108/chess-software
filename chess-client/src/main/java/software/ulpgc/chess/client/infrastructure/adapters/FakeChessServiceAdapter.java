@@ -76,4 +76,16 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
         Runnable listener = listeners.get(roomCode);
         if (listener != null) listener.run();
     }
+    @Override
+    public Game offerDraw(String roomCode, String player) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        software.ulpgc.chess.architecture.model.board.Color sender = room.colorOf(player)
+                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
+        Game current = games.get(room.gameId());
+        Game updated = current.offerDraw(sender);
+        games.put(updated.id(), updated);
+        notifyRoom(roomCode);
+        return updated;
+    }
 }

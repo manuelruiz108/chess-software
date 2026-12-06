@@ -1,5 +1,6 @@
 package software.ulpgc.chess.architecture.model;
 
+import software.ulpgc.chess.architecture.model.board.Color;
 import java.util.Optional;
 
 public final class Room {
@@ -35,6 +36,16 @@ public final class Room {
 
     public boolean isFull() {
         return blackPlayer != null;
+    }
+
+    public Optional<Color> colorOf(String player) {
+        if (whitePlayer.equals(player)) {
+            return Optional.of(Color.WHITE);
+        }
+        if (blackPlayer != null && blackPlayer.equals(player)) {
+            return Optional.of(Color.BLACK);
+        }
+        return Optional.empty();
     }
 
     public boolean canMove(String player, Game game) {

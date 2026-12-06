@@ -56,23 +56,34 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         Square enPassant = root.has("enPassant") && !root.get("enPassant").isJsonNull()
                 ? Square.from(root.get("enPassant").getAsString())
                 : null;
+        int halfMoveClock = root.has("halfMoveClock") ? root.get("halfMoveClock").getAsInt() : 0;
         Position position = new Position(
                 readBoard(root.getAsJsonObject("board")),
                 Color.valueOf(root.get("turn").getAsString()),
                 readCastling(root),
-                enPassant
+                enPassant,
+                halfMoveClock
         );
         Game.Result result = root.has("result")
                 ? Game.Result.valueOf(root.get("result").getAsString())
                 : Game.Result.ONGOING;
+        Game.DrawReason drawReason = root.has("drawReason")
+                ? Game.DrawReason.valueOf(root.get("drawReason").getAsString())
+                : Game.DrawReason.NONE;
+        Color drawOfferedBy = root.has("drawOfferedBy") && !root.get("drawOfferedBy").isJsonNull()
+                ? Color.valueOf(root.get("drawOfferedBy").getAsString())
+                : null;
         boolean inCheck = root.has("inCheck") && root.get("inCheck").getAsBoolean();
         return Game.restore(
                 root.get("id").getAsString(),
                 position,
                 State.valueOf(root.get("state").getAsString()),
                 result,
+                drawReason,
+                drawOfferedBy,
                 inCheck,
-                readMoves(root.getAsJsonArray("moves"))
+                readMoves(root.getAsJsonArray("moves")),
+                readHistory(root)
         );
     }
 
@@ -107,12 +118,31 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.addProperty("turn", game.position().turn().name());
         root.addProperty("state", game.state().name());
         root.addProperty("result", game.result().name());
+        root.addProperty("drawReason", game.drawReason().name());
+        root.addProperty("drawOfferedBy", game.drawOfferedBy().map(Color::name).orElse(null));
         root.addProperty("inCheck", game.inCheck());
+        root.addProperty("halfMoveClock", game.position().halfMoveClock());
         root.addProperty("enPassant", game.position().enPassantSquare().map(Square::notation).orElse(null));
         root.add("castling", writeCastling(game.position().castlingRight()));
         root.add("board", writeBoard(game.position().board()));
         root.add("moves", writeMoves(game.moves()));
+        root.add("positionHistory", writeHistory(game.positionHistory()));
         return root;
+    }
+
+    private JsonArray writeHistory(List<String> history) {
+        JsonArray array = new JsonArray();
+        history.forEach(array::add);
+        return array;
+    }
+
+    private List<String> readHistory(JsonObject root) {
+        if (!root.has("positionHistory")) {
+            return List.of();
+        }
+        List<String> history = new ArrayList<>();
+        root.getAsJsonArray("positionHistory").forEach(element -> history.add(element.getAsString()));
+        return history;
     }
 
     private JsonObject writeCastling(CastlingRight right) {
