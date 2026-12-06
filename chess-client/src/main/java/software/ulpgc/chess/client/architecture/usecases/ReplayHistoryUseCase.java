@@ -53,9 +53,11 @@ public final class ReplayHistoryUseCase {
     }
 
     public String statusText() {
-        String moveLabel = index == 0
-                ? "Posición inicial"
-                : moves.get(index - 1).from().notation() + " -> " + moves.get(index - 1).to().notation();
-        return "Jugada " + index + " / " + (snapshots.size() - 1) + " (" + moveLabel + ")";
+        if (index == 0) {
+            return "Jugada 0 / " + (snapshots.size() - 1) + " (Posición inicial)";
+        }
+        int turnNumber = (index + 1) / 2;
+        String prefix = index % 2 != 0 ? turnNumber + ". " : turnNumber + "... ";
+        return "Jugada " + index + " / " + (snapshots.size() - 1) + " (" + prefix + moves.get(index - 1).san() + ")";
     }
 }

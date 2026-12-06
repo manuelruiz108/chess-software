@@ -42,7 +42,9 @@ public final class Game implements Iterable<Move> {
         boolean checkmate = validator.isCheckmate(nextPosition);
         boolean stalemate = validator.isStalemate(nextPosition);
         boolean finished = checkmate || stalemate;
-        return append(move)
+        String san = software.ulpgc.chess.architecture.domain.AlgebraicNotation
+                .format(position, move, validator, nextInCheck, checkmate);
+        return append(move.withSan(san))
                 .withPosition(nextPosition)
                 .withInCheck(nextInCheck)
                 .withState(finished ? State.FINISHED : State.IN_PROGRESS)

@@ -28,6 +28,7 @@ import java.awt.FlowLayout;
 import java.awt.GridLayout;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 public final class LobbyFrame extends JFrame {
     private final CreateRoomUseCase createRoom;
@@ -234,11 +235,15 @@ public final class LobbyFrame extends JFrame {
     }
 
     private String formatMoves(List<Move> moves) {
-        return moves.stream()
-                .map(move -> move.from().notation() + " -> " + move.to().notation())
+        return java.util.stream.IntStream.iterate(0, i -> i < moves.size(), i -> i + 2)
+                .mapToObj(i -> formatTurnPair(i / 2 + 1, moves, i))
                 .collect(Collectors.joining("\n"));
     }
-
+    private String formatTurnPair(int turnNumber, List<Move> moves, int index) {
+        String whiteMove = moves.get(index).san();
+        String blackMove = index + 1 < moves.size() ? " " + moves.get(index + 1).san() : "";
+        return turnNumber + ". " + whiteMove + blackMove;
+    }
     private void showError(String message) {
         JOptionPane.showMessageDialog(this, message, "Aviso", JOptionPane.WARNING_MESSAGE);
     }

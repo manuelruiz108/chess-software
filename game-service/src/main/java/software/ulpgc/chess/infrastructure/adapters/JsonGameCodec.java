@@ -163,6 +163,7 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
             JsonObject item = new JsonObject();
             item.addProperty("from", move.from().notation());
             item.addProperty("to", move.to().notation());
+            item.addProperty("san", move.san());
             array.add(item);
         });
         return array;
@@ -172,7 +173,8 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         List<Move> moves = new ArrayList<>();
         array.forEach(element -> {
             JsonObject item = element.getAsJsonObject();
-            moves.add(Move.parse(item.get("from").getAsString(), item.get("to").getAsString()));
+            Move parsed = Move.parse(item.get("from").getAsString(), item.get("to").getAsString());
+            moves.add(item.has("san") ? parsed.withSan(item.get("san").getAsString()) : parsed);
         });
         return moves;
     }

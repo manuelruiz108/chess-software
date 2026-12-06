@@ -8,7 +8,10 @@ import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingConstants;
+import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.GridLayout;
@@ -33,9 +36,11 @@ public final class ChessBoardPanel extends JPanel {
         this.onMoveSelected = onMoveSelected;
         this.interactive = interactive;
         this.playable = interactive;
-        setLayout(new GridLayout(8, 8));
-        setPreferredSize(new Dimension(520, 520));
-        buildSquares();
+        setLayout(new BorderLayout(4, 4));
+        setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
+        add(buildRanksBar(), BorderLayout.WEST);
+        add(buildBoardGrid(), BorderLayout.CENTER);
+        add(buildFilesBar(), BorderLayout.SOUTH);
         render(Board.standard());
     }
 
@@ -58,6 +63,55 @@ public final class ChessBoardPanel extends JPanel {
         });
     }
 
+    public void clearSelection() {
+        selected = null;
+    }
+
+    private JPanel buildBoardGrid() {
+        JPanel grid = new JPanel(new GridLayout(8, 8));
+        grid.setPreferredSize(new Dimension(512, 512));
+        Rank[] ranks = Rank.values();
+        File[] files = File.values();
+        for (int row = ranks.length - 1; row >= 0; row--) {
+            for (File file : files) {
+                Square square = Square.of(file, ranks[row]);
+                JButton button = createSquareButton(square);
+                buttons.put(square, button);
+                grid.add(button);
+            }
+        }
+        return grid;
+    }
+
+    private JPanel buildRanksBar() {
+        JPanel ranksPanel = new JPanel(new GridLayout(8, 1));
+        ranksPanel.setPreferredSize(new Dimension(24, 512));
+        for (int row = 8; row >= 1; row--) {
+            ranksPanel.add(coordinateLabel(String.valueOf(row)));
+        }
+        return ranksPanel;
+    }
+
+    private JPanel buildFilesBar() {
+        JPanel container = new JPanel(new BorderLayout(4, 0));
+        JLabel corner = new JLabel();
+        corner.setPreferredSize(new Dimension(24, 22));
+        JPanel filesPanel = new JPanel(new GridLayout(1, 8));
+        filesPanel.setPreferredSize(new Dimension(512, 22));
+        for (File file : File.values()) {
+            filesPanel.add(coordinateLabel(file.name().toLowerCase()));
+        }
+        container.add(corner, BorderLayout.WEST);
+        container.add(filesPanel, BorderLayout.CENTER);
+        return container;
+    }
+
+    private JLabel coordinateLabel(String text) {
+        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setFont(new Font("SansSerif", Font.BOLD, 13));
+        return label;
+    }
+
     private java.awt.Color resolveBackground(Square square, Optional<Square> checkedKing) {
         if (checkedKing.map(square::equals).orElse(false)) {
             return CHECK_SQUARE;
@@ -66,23 +120,6 @@ public final class ChessBoardPanel extends JPanel {
             return SELECTED_SQUARE;
         }
         return baseColorOf(square);
-    }
-
-    public void clearSelection() {
-        selected = null;
-    }
-
-    private void buildSquares() {
-        Rank[] ranks = Rank.values();
-        File[] files = File.values();
-        for (int row = ranks.length - 1; row >= 0; row--) {
-            for (File file : files) {
-                Square square = Square.of(file, ranks[row]);
-                JButton button = createSquareButton(square);
-                buttons.put(square, button);
-                add(button);
-            }
-        }
     }
 
     private JButton createSquareButton(Square square) {
