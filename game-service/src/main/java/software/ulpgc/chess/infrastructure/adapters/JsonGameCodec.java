@@ -1,4 +1,155 @@
 package software.ulpgc.chess.infrastructure.adapters;
 
-public class JsonGameCodec {
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import software.ulpgc.chess.architecture.model.Board;
+import software.ulpgc.chess.architecture.model.CastlingRight;
+import software.ulpgc.chess.architecture.model.Game;
+import software.ulpgc.chess.architecture.model.Move;
+import software.ulpgc.chess.architecture.model.Position;
+import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.State;
+import software.ulpgc.chess.architecture.model.board.Color;
+import software.ulpgc.chess.architecture.model.board.Piece;
+import software.ulpgc.chess.architecture.model.board.Square;
+import software.ulpgc.chess.architecture.ports.out.GameDeserializer;
+import software.ulpgc.chess.architecture.ports.out.GameSerializer;
+import software.ulpgc.chess.architecture.ports.out.RoomSerializer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class JsonGameCodec implements GameSerializer, GameDeserializer, RoomSerializer {
+    private final Gson gson = new Gson();
+
+    public Map<String, String> parseFields(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Map.of();
+        }
+        JsonObject object = JsonParser.parseString(raw).getAsJsonObject();
+        Map<String, String> result = new HashMap<>();
+        object.entrySet().stream()
+                .filter(entry -> entry.getValue().isJsonPrimitive())
+                .forEach(entry -> result.put(entry.getKey(), entry.getValue().getAsString()));
+        return result;
+    }
+
+    @Override
+    public String serialize(Game game) {
+        return gson.toJson(toJsonObject(game));
+    }
+
+    @Override
+    public String serializeGames(List<Game> games) {
+        JsonArray array = new JsonArray();
+        games.stream().map(this::toJsonObject).forEach(array::add);
+        return gson.toJson(array);
+    }
+
+    @Override
+    public Game deserialize(String raw) {
+        JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+        Position position = new Position(
+                readBoard(root.getAsJsonObject("board")),
+                Color.valueOf(root.get("turn").getAsString()),
+                CastlingRight.all()
+        );
+        return Game.restore(
+                root.get("id").getAsString(),
+                position,
+                State.valueOf(root.get("state").getAsString()),
+                readMoves(root.getAsJsonArray("moves"))
+        );
+    }
+
+    @Override
+    public String serialize(Room room) {
+        return gson.toJson(toJsonObject(room));
+    }
+
+    @Override
+    public String serializeRooms(List<Room> rooms) {
+        JsonArray array = new JsonArray();
+        rooms.stream().map(this::toJsonObject).forEach(array::add);
+        return gson.toJson(array);
+    }
+
+    public Room deserializeRoom(String raw) {
+        JsonObject root = JsonParser.parseString(raw).getAsJsonObject();
+        String black = root.has("blackPlayer") && !root.get("blackPlayer").isJsonNull()
+                ? root.get("blackPlayer").getAsString()
+                : null;
+        return Room.restore(
+                root.get("code").getAsString(),
+                root.get("gameId").getAsString(),
+                root.get("whitePlayer").getAsString(),
+                black
+        );
+    }
+
+    private JsonObject toJsonObject(Game game) {
+        JsonObject root = new JsonObject();
+        root.addProperty("id", game.id());
+        root.addProperty("turn", game.position().turn().name());
+        root.addProperty("state", game.state().name());
+        root.add("board", writeBoard(game.position().board()));
+        root.add("moves", writeMoves(game.moves()));
+        return root;
+    }
+
+    private JsonObject writeBoard(Board board) {
+        JsonObject squares = new JsonObject();
+        board.asMap().forEach((square, piece) -> {
+            JsonObject item = new JsonObject();
+            item.addProperty("type", piece.type().name());
+            item.addProperty("color", piece.color().name());
+            squares.add(square.notation(), item);
+        });
+        return squares;
+    }
+
+    private Board readBoard(JsonObject squares) {
+        Map<Square, Piece> pieces = new HashMap<>();
+        for (Map.Entry<String, JsonElement> entry : squares.entrySet()) {
+            JsonObject item = entry.getValue().getAsJsonObject();
+            pieces.put(
+                    Square.from(entry.getKey()),
+                    Piece.of(Piece.Type.valueOf(item.get("type").getAsString()), Color.valueOf(item.get("color").getAsString()))
+            );
+        }
+        return Board.of(pieces);
+    }
+
+    private JsonArray writeMoves(List<Move> moves) {
+        JsonArray array = new JsonArray();
+        moves.forEach(move -> {
+            JsonObject item = new JsonObject();
+            item.addProperty("from", move.from().notation());
+            item.addProperty("to", move.to().notation());
+            array.add(item);
+        });
+        return array;
+    }
+
+    private List<Move> readMoves(JsonArray array) {
+        List<Move> moves = new ArrayList<>();
+        array.forEach(element -> {
+            JsonObject item = element.getAsJsonObject();
+            moves.add(Move.parse(item.get("from").getAsString(), item.get("to").getAsString()));
+        });
+        return moves;
+    }
+
+    private JsonObject toJsonObject(Room room) {
+        JsonObject root = new JsonObject();
+        root.addProperty("code", room.code());
+        root.addProperty("gameId", room.gameId());
+        root.addProperty("whitePlayer", room.whitePlayer());
+        root.addProperty("blackPlayer", room.blackPlayer().orElse(null));
+        return root;
+    }
 }

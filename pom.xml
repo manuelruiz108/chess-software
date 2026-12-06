@@ -12,6 +12,7 @@
     <modules>
         <module>game-service</module>
         <module>game-service</module>
+        <module>chess-client</module>
     </modules>
 
     <properties>

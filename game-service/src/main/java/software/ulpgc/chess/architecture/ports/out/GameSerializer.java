@@ -5,5 +5,5 @@ import java.util.List;
 
 public interface GameSerializer {
     String serialize(Game game);
-    String serializeList(List<Game> games);
+    String serializeGames(List<Game> games);
 }

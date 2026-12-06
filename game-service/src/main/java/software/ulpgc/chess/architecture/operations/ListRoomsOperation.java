@@ -18,6 +18,6 @@ public final class ListRoomsOperation implements Operation {
 
     @Override
     public void execute() {
-        output.status(200).send(serializer.serializeList(listRooms.execute()));
+        output.status(200).send(serializer.serializeRooms(listRooms.execute()));
     }
 }

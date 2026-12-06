@@ -5,5 +5,5 @@ import java.util.List;
 
 public interface RoomSerializer {
     String serialize(Room room);
-    String serializeList(List<Room> rooms);
+    String serializeRooms(List<Room> rooms);
 }

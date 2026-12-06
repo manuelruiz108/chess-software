@@ -33,7 +33,7 @@ public final class RetrieveGameOperation implements Operation {
         try {
             String id = input.param("id");
             String payload = id == null
-                    ? serializer.serializeList(getHistory.execute())
+                    ? serializer.serializeGames(getHistory.execute())
                     : serializer.serialize(getGame.execute(id));
             output.status(200).send(payload);
         } catch (NoSuchElementException e) {
