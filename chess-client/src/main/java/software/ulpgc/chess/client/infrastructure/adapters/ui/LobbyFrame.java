@@ -1,4 +1,207 @@
 package software.ulpgc.chess.client.infrastructure.adapters.ui;
 
-public class LobbyFrame {
+import software.ulpgc.chess.architecture.model.Game;
+import software.ulpgc.chess.architecture.model.Move;
+import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.board.Square;
+import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
+import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
+import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
+import software.ulpgc.chess.client.architecture.usecases.MakeMoveUseCase;
+import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import java.util.List;
+import java.util.stream.Collectors;
+
+public final class LobbyFrame extends JFrame {
+    private final CreateRoomUseCase createRoom;
+    private final JoinRoomUseCase joinRoom;
+    private final ListRoomsUseCase listRooms;
+    private final MakeMoveUseCase makeMove;
+    private final SyncGameUseCase syncGame;
+
+    private final JTextField playerField = new JTextField(10);
+    private final JTextField codeField = new JTextField(7);
+    private final JComboBox<String> openRoomsCombo = new JComboBox<>();
+    private final JLabel statusLabel = new JLabel("Crea una sala o únete con un código");
+    private final JTextArea movesArea = new JTextArea();
+    private final ChessBoardPanel boardPanel;
+
+    private Room activeRoom;
+    private String localPlayer;
+
+    public LobbyFrame(
+            CreateRoomUseCase createRoom,
+            JoinRoomUseCase joinRoom,
+            ListRoomsUseCase listRooms,
+            MakeMoveUseCase makeMove,
+            SyncGameUseCase syncGame) {
+        this.createRoom = createRoom;
+        this.joinRoom = joinRoom;
+        this.listRooms = listRooms;
+        this.makeMove = makeMove;
+        this.syncGame = syncGame;
+        this.boardPanel = new ChessBoardPanel(this::onMoveAttempt, true);
+        configureWindow();
+    }
+
+    private void configureWindow() {
+        setTitle("Chess Software - ULPGC");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Partida en Sala", buildGameTab());
+        tabs.addTab("Histórico y Replay", new HistoryReplayPanel(syncGame));
+        setContentPane(tabs);
+        pack();
+        setLocationRelativeTo(null);
+    }
+
+    private JPanel buildGameTab() {
+        JPanel root = new JPanel(new BorderLayout(10, 10));
+        root.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        root.add(buildSessionControls(), BorderLayout.NORTH);
+        root.add(boardPanel, BorderLayout.CENTER);
+        root.add(buildMovesSidebar(), BorderLayout.EAST);
+        root.add(statusLabel, BorderLayout.SOUTH);
+        return root;
+    }
+
+    private JPanel buildSessionControls() {
+        JPanel wrapper = new JPanel(new GridLayout(2, 1, 4, 4));
+        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JButton createButton = new JButton("Crear Sala");
+        JButton joinButton = new JButton("Unirse");
+        createButton.addActionListener(e -> handleCreateRoom());
+        joinButton.addActionListener(e -> handleJoinRoom(codeField.getText()));
+        row1.add(new JLabel("Jugador:"));
+        row1.add(playerField);
+        row1.add(createButton);
+        row1.add(new JLabel("Código:"));
+        row1.add(codeField);
+        row1.add(joinButton);
+
+        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JButton refreshButton = new JButton("Listar Abiertas");
+        JButton joinListedButton = new JButton("Entrar en Seleccionada");
+        refreshButton.addActionListener(e -> handleRefreshRooms());
+        joinListedButton.addActionListener(e -> handleJoinSelected());
+        row2.add(new JLabel("Salas disponibles:"));
+        row2.add(openRoomsCombo);
+        row2.add(refreshButton);
+        row2.add(joinListedButton);
+
+        wrapper.add(row1);
+        wrapper.add(row2);
+        return wrapper;
+    }
+
+    private JScrollPane buildMovesSidebar() {
+        movesArea.setEditable(false);
+        JScrollPane scroll = new JScrollPane(movesArea);
+        scroll.setPreferredSize(new Dimension(180, 520));
+        scroll.setBorder(BorderFactory.createTitledBorder("Movimientos"));
+        return scroll;
+    }
+
+    private void handleCreateRoom() {
+        try {
+            localPlayer = playerField.getText().trim();
+            activeRoom = createRoom.execute(localPlayer);
+            codeField.setText(activeRoom.code());
+            subscribeToRoom(activeRoom.code());
+            refreshGameState();
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleJoinRoom(String code) {
+        try {
+            localPlayer = playerField.getText().trim();
+            activeRoom = joinRoom.execute(code, localPlayer);
+            codeField.setText(activeRoom.code());
+            subscribeToRoom(activeRoom.code());
+            refreshGameState();
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleRefreshRooms() {
+        try {
+            List<Room> rooms = listRooms.execute();
+            openRoomsCombo.removeAllItems();
+            rooms.forEach(room -> openRoomsCombo.addItem(room.code() + " (" + room.whitePlayer() + ")"));
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleJoinSelected() {
+        String item = (String) openRoomsCombo.getSelectedItem();
+        if (item == null) return;
+        handleJoinRoom(item.split(" ")[0]);
+    }
+
+    private void onMoveAttempt(Square from, Square to) {
+        if (activeRoom == null) {
+            showError("Primero debes crear o unirte a una sala");
+            return;
+        }
+        try {
+            Game updated = makeMove.execute(activeRoom.code(), localPlayer, from, to);
+            renderGame(updated);
+        } catch (RuntimeException e) {
+            boardPanel.clearSelection();
+            showError(e.getMessage());
+        }
+    }
+
+    private void subscribeToRoom(String roomCode) {
+        syncGame.subscribe(roomCode, () -> SwingUtilities.invokeLater(this::refreshGameState));
+    }
+
+    private void refreshGameState() {
+        if (activeRoom == null) return;
+        try {
+            renderGame(syncGame.current(activeRoom.gameId()));
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void renderGame(Game game) {
+        boardPanel.render(game.position().board());
+        String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
+        statusLabel.setText("Sala: " + activeRoom.code()
+                + " | Juegas con: " + side
+                + " | Turno: " + game.position().turn()
+                + " | Estado: " + game.state());
+        movesArea.setText(formatMoves(game.moves()));
+    }
+
+    private String formatMoves(List<Move> moves) {
+        return moves.stream()
+                .map(move -> move.from().notation() + " -> " + move.to().notation())
+                .collect(Collectors.joining("\n"));
+    }
+
+    private void showError(String message) {
+        JOptionPane.showMessageDialog(this, message, "Aviso", JOptionPane.WARNING_MESSAGE);
+    }
 }

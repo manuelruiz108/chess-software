@@ -1,4 +1,147 @@
 package software.ulpgc.chess.client.infrastructure.adapters;
 
-public class HttpChessServiceAdapter {
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import software.ulpgc.chess.architecture.model.Game;
+import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
+import software.ulpgc.chess.infrastructure.adapters.JsonGameCodec;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.WebSocket;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+
+public final class HttpChessServiceAdapter implements ChessServicePort {
+    private final String httpBaseUrl;
+    private final String wsBaseUrl;
+    private final HttpClient client;
+    private final JsonGameCodec codec;
+    private final Gson gson;
+    private WebSocket activeSocket;
+
+    public HttpChessServiceAdapter(String host, int port) {
+        this.httpBaseUrl = "http://" + host + ":" + port;
+        this.wsBaseUrl = "ws://" + host + ":" + port;
+        this.client = HttpClient.newHttpClient();
+        this.codec = new JsonGameCodec();
+        this.gson = new Gson();
+    }
+
+    @Override
+    public Room createRoom(String playerName) {
+        String payload = post("/rooms", gson.toJson(Map.of("player", playerName)));
+        return codec.deserializeRoom(payload);
+    }
+
+    @Override
+    public Room joinRoom(String roomCode, String playerName) {
+        String payload = post("/rooms/" + roomCode + "/join", gson.toJson(Map.of("player", playerName)));
+        return codec.deserializeRoom(payload);
+    }
+
+    @Override
+    public List<Room> openRooms() {
+        JsonArray array = JsonParser.parseString(get("/rooms")).getAsJsonArray();
+        List<Room> rooms = new ArrayList<>();
+        array.forEach(item -> rooms.add(codec.deserializeRoom(item.toString())));
+        return rooms;
+    }
+
+    @Override
+    public Game sendMove(String roomCode, String player, String from, String to) {
+        String body = gson.toJson(Map.of("player", player, "from", from, "to", to));
+        return codec.deserialize(post("/rooms/" + roomCode + "/moves", body));
+    }
+
+    @Override
+    public Game fetchGame(String gameId) {
+        return codec.deserialize(get("/games/" + gameId));
+    }
+
+    @Override
+    public List<Game> fetchHistory() {
+        JsonArray array = JsonParser.parseString(get("/games")).getAsJsonArray();
+        List<Game> games = new ArrayList<>();
+        array.forEach(item -> games.add(codec.deserialize(item.toString())));
+        return games;
+    }
+
+    @Override
+    public void subscribeRoom(String roomCode, Runnable onUpdate) {
+        closeActiveSocket();
+        client.newWebSocketBuilder()
+                .buildAsync(URI.create(wsBaseUrl + "/ws/rooms/" + roomCode), listenerFor(onUpdate))
+                .thenAccept(ws -> activeSocket = ws);
+    }
+
+    private WebSocket.Listener listenerFor(Runnable onUpdate) {
+        return new WebSocket.Listener() {
+            private final StringBuilder buffer = new StringBuilder();
+
+            @Override
+            public CompletionStage<?> onText(WebSocket webSocket, CharSequence data, boolean last) {
+                buffer.append(data);
+                if (last) {
+                    buffer.setLength(0);
+                    onUpdate.run();
+                }
+                webSocket.request(1);
+                return null;
+            }
+        };
+    }
+
+    private void closeActiveSocket() {
+        if (activeSocket != null) {
+            activeSocket.abort();
+            activeSocket = null;
+        }
+    }
+
+    private String get(String path) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(httpBaseUrl + path))
+                .GET()
+                .build();
+        return send(request);
+    }
+
+    private String post(String path, String jsonBody) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(httpBaseUrl + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
+                .build();
+        return send(request);
+    }
+
+    private String send(HttpRequest request) {
+        try {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() >= 400) {
+                throw new IllegalStateException(extractError(response.body(), response.statusCode()));
+            }
+            return response.body();
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo conectar con el servidor", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Petición interrumpida", e);
+        }
+    }
+
+    private String extractError(String body, int status) {
+        try {
+            JsonObject json = JsonParser.parseString(body).getAsJsonObject();
+            return json.has("error") ? json.get("error").getAsString() : "Error HTTP " + status;
+        } catch (RuntimeException e) {
+            return "Error HTTP " + status;
+        }
+    }
 }
