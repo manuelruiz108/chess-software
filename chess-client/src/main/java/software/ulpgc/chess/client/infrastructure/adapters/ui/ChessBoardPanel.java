@@ -26,15 +26,24 @@ public final class ChessBoardPanel extends JPanel {
     private final Map<Square, JButton> buttons = new HashMap<>();
     private final BiConsumer<Square, Square> onMoveSelected;
     private final boolean interactive;
+    private boolean playable;
     private Square selected;
 
     public ChessBoardPanel(BiConsumer<Square, Square> onMoveSelected, boolean interactive) {
         this.onMoveSelected = onMoveSelected;
         this.interactive = interactive;
+        this.playable = interactive;
         setLayout(new GridLayout(8, 8));
         setPreferredSize(new Dimension(520, 520));
         buildSquares();
         render(Board.standard());
+    }
+
+    public void setPlayable(boolean playable) {
+        this.playable = interactive && playable;
+        if (!this.playable) {
+            clearSelection();
+        }
     }
 
     public void render(Board board) {
@@ -90,6 +99,9 @@ public final class ChessBoardPanel extends JPanel {
     }
 
     private void handleSquareClick(Square clicked) {
+        if (!playable) {
+            return;
+        }
         if (selected == null) {
             selected = clicked;
             buttons.get(clicked).setBackground(SELECTED_SQUARE);

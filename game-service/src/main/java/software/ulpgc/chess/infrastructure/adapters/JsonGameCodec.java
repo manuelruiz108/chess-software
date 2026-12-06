@@ -58,11 +58,15 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 Color.valueOf(root.get("turn").getAsString()),
                 CastlingRight.all()
         );
+        Game.Result result = root.has("result")
+                ? Game.Result.valueOf(root.get("result").getAsString())
+                : Game.Result.ONGOING;
         boolean inCheck = root.has("inCheck") && root.get("inCheck").getAsBoolean();
         return Game.restore(
                 root.get("id").getAsString(),
                 position,
                 State.valueOf(root.get("state").getAsString()),
+                result,
                 inCheck,
                 readMoves(root.getAsJsonArray("moves"))
         );
@@ -98,6 +102,7 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.addProperty("id", game.id());
         root.addProperty("turn", game.position().turn().name());
         root.addProperty("state", game.state().name());
+        root.addProperty("result", game.result().name());
         root.addProperty("inCheck", game.inCheck());
         root.add("board", writeBoard(game.position().board()));
         root.add("moves", writeMoves(game.moves()));

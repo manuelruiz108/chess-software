@@ -95,7 +95,7 @@ public final class HistoryReplayPanel extends JPanel {
         @Override
         public String toString() {
             return game.id().substring(0, Math.min(8, game.id().length()))
-                    + " [" + game.state() + " - " + game.moves().size() + " jugadas]";
+                    + " [" + game.state() + " | " + game.result() + " - " + game.moves().size() + " jugadas]";
         }
     }
 }

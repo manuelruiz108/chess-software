@@ -67,6 +67,14 @@ public final class MoveValidator {
         return checkDetector.isInCheck(position.board(), position.turn());
     }
 
+    public boolean isCheckmate(Position position) {
+        return isInCheck(position) && !hasLegalMoves(position);
+    }
+
+    public boolean isStalemate(Position position) {
+        return !isInCheck(position) && !hasLegalMoves(position);
+    }
+
     public boolean hasLegalMoves(Position position) {
         return position.board().squaresOf(position.turn()).stream()
                 .flatMap(from -> Square.all().stream().map(to -> Move.of(from, to)))

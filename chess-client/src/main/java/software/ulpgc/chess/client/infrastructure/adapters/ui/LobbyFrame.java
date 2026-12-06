@@ -3,6 +3,7 @@ package software.ulpgc.chess.client.infrastructure.adapters.ui;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.State;
 import software.ulpgc.chess.architecture.model.board.Square;
 import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
@@ -44,6 +45,7 @@ public final class LobbyFrame extends JFrame {
 
     private Room activeRoom;
     private String localPlayer;
+    private boolean gameOverAnnounced;
 
     public LobbyFrame(
             CreateRoomUseCase createRoom,
@@ -122,6 +124,7 @@ public final class LobbyFrame extends JFrame {
         try {
             localPlayer = playerField.getText().trim();
             activeRoom = createRoom.execute(localPlayer);
+            gameOverAnnounced = false;
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -134,6 +137,7 @@ public final class LobbyFrame extends JFrame {
         try {
             localPlayer = playerField.getText().trim();
             activeRoom = joinRoom.execute(code, localPlayer);
+            gameOverAnnounced = false;
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -186,25 +190,49 @@ public final class LobbyFrame extends JFrame {
     }
 
     private void renderGame(Game game) {
+        boolean active = game.state() == State.IN_PROGRESS;
+        boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
-        String alert = buildAlertBanner(game);
         statusLabel.setForeground(game.inCheck() ? new java.awt.Color(200, 30, 45) : java.awt.Color.BLACK);
         statusLabel.setText("Sala: " + activeRoom.code()
                 + " | Juegas con: " + side
                 + " | Turno: " + game.position().turn()
                 + " | Estado: " + game.state()
-                + alert);
+                + buildAlertBanner(game));
         movesArea.setText(formatMoves(game.moves()));
+        announceIfFinished(game);
     }
+
     private String buildAlertBanner(Game game) {
-        if (game.state() == software.ulpgc.chess.architecture.model.State.FINISHED) {
-            return game.inCheck()
-                    ? "  >>> ¡JAQUE MATE! GANAN " + game.position().turn().opposite() + " <<<"
-                    : "  >>> TABLAS POR AHOGADO <<<";
+        if (game.isCheckmate()) {
+            return "  >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
+        }
+        if (game.state() == State.FINISHED) {
+            return "  >>> ¡TABLAS POR AHOGADO! <<<";
         }
         return game.inCheck() ? "  >>> ¡ESTÁS EN JAQUE! <<<" : "";
     }
+
+    private void announceIfFinished(Game game) {
+        if (game.state() != State.FINISHED || gameOverAnnounced) {
+            return;
+        }
+        gameOverAnnounced = true;
+        String message = game.isCheckmate()
+                ? "¡Jaque mate! Ganador: " + winnerLabel(game)
+                : "La partida ha terminado en tablas por ahogado.";
+        JOptionPane.showMessageDialog(this, message, "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private String winnerLabel(Game game) {
+        return switch (game.result()) {
+            case WHITE_WINS -> activeRoom.whitePlayer() + " (BLANCAS)";
+            case BLACK_WINS -> activeRoom.blackPlayer().orElse("Negras") + " (NEGRAS)";
+            default -> "Empate";
+        };
+    }
+
     private String formatMoves(List<Move> moves) {
         return moves.stream()
                 .map(move -> move.from().notation() + " -> " + move.to().notation())
