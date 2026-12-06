@@ -4,10 +4,12 @@ import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
 import software.ulpgc.chess.architecture.model.State;
+import software.ulpgc.chess.architecture.model.TimeControl;
 import software.ulpgc.chess.architecture.model.board.Color;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
+import software.ulpgc.chess.client.architecture.usecases.CheckTimeoutUseCase;
 import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ListRoomsUseCase;
@@ -26,7 +28,9 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.border.TitledBorder;
 import java.awt.BorderLayout;
 import java.awt.Cursor;
@@ -38,14 +42,17 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import java.util.concurrent.CompletableFuture;
 
 public final class LobbyFrame extends JFrame {
     private static final java.awt.Color BG_DARK = new java.awt.Color(26, 31, 44);
     private static final java.awt.Color CARD_BG = new java.awt.Color(38, 45, 64);
     private static final java.awt.Color INPUT_BG = new java.awt.Color(52, 61, 86);
+    private static final java.awt.Color CLOCK_ACTIVE_BG = new java.awt.Color(20, 83, 45);
+    private static final java.awt.Color CLOCK_LOW_BG = new java.awt.Color(127, 29, 29);
     private static final java.awt.Color BORDER_COLOR = new java.awt.Color(71, 84, 115);
     private static final java.awt.Color TEXT_PRIMARY = new java.awt.Color(241, 245, 249);
     private static final java.awt.Color TEXT_MUTED = new java.awt.Color(203, 213, 225);
@@ -62,15 +69,27 @@ public final class LobbyFrame extends JFrame {
     private final ListRoomsUseCase listRooms;
     private final MakeMoveUseCase makeMove;
     private final OfferDrawUseCase offerDraw;
+    private final CheckTimeoutUseCase checkTimeout;
     private final SyncGameUseCase syncGame;
 
-    private final JTextField playerField = new JTextField(12);
-    private final JTextField codeField = new JTextField(8);
+    private final JTextField playerField = new JTextField(10);
+    private final JComboBox<TimeControl> timeControlCombo = new JComboBox<>(TimeControl.values());
+    private final JTextField codeField = new JTextField(7);
     private final JComboBox<String> openRoomsCombo = new JComboBox<>();
     private final JButton drawButton = new JButton("Ofrecer Tablas");
-    private final JLabel statusLabel = new JLabel("Crea una sala o únete con un código");
+    private final JLabel statusLabel = new JLabel("Crea una sala eligiendo tiempo o únete con un código");
     private final JTextArea movesArea = new JTextArea();
+
+    private final JPanel topClockCard = new JPanel(new BorderLayout(4, 2));
+    private final JLabel topClockTitle = new JLabel("Rival (NEGRAS)");
+    private final JLabel topClockValue = new JLabel("05:00", SwingConstants.RIGHT);
+
+    private final JPanel bottomClockCard = new JPanel(new BorderLayout(4, 2));
+    private final JLabel bottomClockTitle = new JLabel("Tú (BLANCAS)");
+    private final JLabel bottomClockValue = new JLabel("05:00", SwingConstants.RIGHT);
+
     private final ChessBoardPanel boardPanel;
+    private final AtomicBoolean timeoutRequestInFlight = new AtomicBoolean(false);
 
     private Room activeRoom;
     private Game currentGame;
@@ -83,21 +102,25 @@ public final class LobbyFrame extends JFrame {
             ListRoomsUseCase listRooms,
             MakeMoveUseCase makeMove,
             OfferDrawUseCase offerDraw,
+            CheckTimeoutUseCase checkTimeout,
             SyncGameUseCase syncGame) {
         this.createRoom = createRoom;
         this.joinRoom = joinRoom;
         this.listRooms = listRooms;
         this.makeMove = makeMove;
         this.offerDraw = offerDraw;
+        this.checkTimeout = checkTimeout;
         this.syncGame = syncGame;
         this.boardPanel = new ChessBoardPanel(this::onMoveAttempt, true);
+        timeControlCombo.setSelectedItem(TimeControl.FIVE_MINUTES);
         configureWindow();
+        startClockTicker();
     }
 
     private void configureWindow() {
         setTitle("Chess Software - ULPGC");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(840, 720));
+        setMinimumSize(new Dimension(920, 730));
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(new Font("SansSerif", Font.BOLD, 13));
         tabs.setBackground(CARD_BG);
@@ -109,13 +132,18 @@ public final class LobbyFrame extends JFrame {
         setLocationRelativeTo(null);
     }
 
+    private void startClockTicker() {
+        Timer ticker = new Timer(100, e -> updateClocksDisplay());
+        ticker.start();
+    }
+
     private JPanel buildGameTab() {
         JPanel root = new JPanel(new BorderLayout(12, 12));
         root.setBackground(BG_DARK);
         root.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         root.add(buildSessionControls(), BorderLayout.NORTH);
         root.add(boardPanel, BorderLayout.CENTER);
-        root.add(buildMovesSidebar(), BorderLayout.EAST);
+        root.add(buildRightSidebar(), BorderLayout.EAST);
         root.add(buildStatusBanner(), BorderLayout.SOUTH);
         return root;
     }
@@ -146,14 +174,17 @@ public final class LobbyFrame extends JFrame {
 
         styleTextField(playerField);
         styleTextField(codeField);
+        styleTimeCombo(timeControlCombo);
 
         addGridItem(row, styledLabel("Jugador:"), 0, 0.0, false);
-        addGridItem(row, playerField, 1, 0.55, true);
-        addGridItem(row, createButton, 2, 0.0, false);
-        addGridItem(row, styledLabel("Código:"), 3, 0.0, false);
-        addGridItem(row, codeField, 4, 0.45, true);
-        addGridItem(row, joinButton, 5, 0.0, false);
-        addGridItem(row, drawButton, 6, 0.0, false);
+        addGridItem(row, playerField, 1, 0.45, true);
+        addGridItem(row, styledLabel("Ritmo:"), 2, 0.0, false);
+        addGridItem(row, timeControlCombo, 3, 0.0, false);
+        addGridItem(row, createButton, 4, 0.0, false);
+        addGridItem(row, styledLabel("Código:"), 5, 0.0, false);
+        addGridItem(row, codeField, 6, 0.35, true);
+        addGridItem(row, joinButton, 7, 0.0, false);
+        addGridItem(row, drawButton, 8, 0.0, false);
         return row;
     }
 
@@ -165,7 +196,7 @@ public final class LobbyFrame extends JFrame {
         JButton joinListedButton = styleButton(new JButton("Entrar en Seleccionada"), BTN_BLUE);
         refreshButton.addActionListener(e -> handleRefreshRooms());
         joinListedButton.addActionListener(e -> handleJoinSelected());
-        styleComboBox(openRoomsCombo, 280, "ABC123 (Jugador Blanca)");
+        styleComboBox(openRoomsCombo, 300, "ABC123 (Jugador Blanca)");
 
         addGridItem(row, styledLabel("Salas disponibles:"), 0, 0.0, false);
         addGridItem(row, openRoomsCombo, 1, 1.0, true);
@@ -185,7 +216,36 @@ public final class LobbyFrame extends JFrame {
         panel.add(component, gbc);
     }
 
-    private JScrollPane buildMovesSidebar() {
+    private JPanel buildRightSidebar() {
+        JPanel sidebar = new JPanel(new BorderLayout(8, 8));
+        sidebar.setBackground(BG_DARK);
+        sidebar.setPreferredSize(new Dimension(250, 560));
+        sidebar.setMinimumSize(new Dimension(230, 360));
+
+        configureClockCard(topClockCard, topClockTitle, topClockValue);
+        configureClockCard(bottomClockCard, bottomClockTitle, bottomClockValue);
+
+        sidebar.add(topClockCard, BorderLayout.NORTH);
+        sidebar.add(buildMovesScroll(), BorderLayout.CENTER);
+        sidebar.add(bottomClockCard, BorderLayout.SOUTH);
+        return sidebar;
+    }
+
+    private void configureClockCard(JPanel card, JLabel title, JLabel value) {
+        card.setBackground(CARD_BG);
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        ));
+        title.setForeground(TEXT_MUTED);
+        title.setFont(new Font("SansSerif", Font.BOLD, 12));
+        value.setForeground(TEXT_PRIMARY);
+        value.setFont(new Font("Monospaced", Font.BOLD, 24));
+        card.add(title, BorderLayout.WEST);
+        card.add(value, BorderLayout.EAST);
+    }
+
+    private JScrollPane buildMovesScroll() {
         movesArea.setEditable(false);
         movesArea.setBackground(CARD_BG);
         movesArea.setForeground(TEXT_PRIMARY);
@@ -193,8 +253,6 @@ public final class LobbyFrame extends JFrame {
         movesArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         JScrollPane scroll = new JScrollPane(movesArea);
-        scroll.setPreferredSize(new Dimension(235, 560));
-        scroll.setMinimumSize(new Dimension(210, 360));
         scroll.getViewport().setBackground(CARD_BG);
         TitledBorder border = BorderFactory.createTitledBorder(
                 BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
@@ -238,6 +296,14 @@ public final class LobbyFrame extends JFrame {
         ));
     }
 
+    private void styleTimeCombo(JComboBox<TimeControl> combo) {
+        combo.setPreferredSize(new Dimension(145, 32));
+        combo.setBackground(INPUT_BG);
+        combo.setForeground(TEXT_PRIMARY);
+        combo.setFont(new Font("SansSerif", Font.BOLD, 12));
+        combo.setBorder(BorderFactory.createLineBorder(BORDER_COLOR, 1, true));
+    }
+
     private void styleComboBox(JComboBox<String> combo, int width, String prototype) {
         combo.setPreferredSize(new Dimension(width, 32));
         combo.setPrototypeDisplayValue(prototype);
@@ -256,16 +322,18 @@ public final class LobbyFrame extends JFrame {
         button.setContentAreaFilled(true);
         button.setBorderPainted(false);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        button.setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+        button.setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
         return button;
     }
 
     private void handleCreateRoom() {
         try {
             localPlayer = playerField.getText().trim();
-            activeRoom = createRoom.execute(localPlayer);
+            TimeControl selectedControl = (TimeControl) timeControlCombo.getSelectedItem();
+            activeRoom = createRoom.execute(localPlayer, selectedControl);
             currentGame = null;
             gameOverAnnounced = false;
+            timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -280,6 +348,7 @@ public final class LobbyFrame extends JFrame {
             activeRoom = joinRoom.execute(code, localPlayer);
             currentGame = null;
             gameOverAnnounced = false;
+            timeoutRequestInFlight.set(false);
             codeField.setText(activeRoom.code());
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -388,16 +457,87 @@ public final class LobbyFrame extends JFrame {
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         updateDrawButton(game, active);
+        updateClocksDisplay();
         String side = activeRoom.whitePlayer().equals(localPlayer) ? "BLANCAS" : "NEGRAS";
         statusLabel.setForeground(resolveStatusColor(game));
         statusLabel.setText("Sala: " + activeRoom.code()
+                + "  |  Ritmo: " + game.timeControl().label()
                 + "  |  Juegas con: " + side
                 + "  |  Turno: " + game.position().turn()
-                + "  |  Estado: " + game.state()
                 + buildAlertBanner(game));
         movesArea.setText(formatMoves(game.moves()));
         announceIfFinished(game);
     }
+
+    private void updateClocksDisplay() {
+        if (currentGame == null || activeRoom == null) {
+            TimeControl selected = (TimeControl) timeControlCombo.getSelectedItem();
+            long initial = selected != null ? selected.initialMillis() : 300_000L;
+            topClockValue.setText(formatClock(initial));
+            bottomClockValue.setText(formatClock(initial));
+            return;
+        }
+        long now = System.currentTimeMillis();
+        long whiteLeft = currentGame.remainingWhiteMillis(now);
+        long blackLeft = currentGame.remainingBlackMillis(now);
+        boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
+        boolean running = currentGame.state() == State.IN_PROGRESS && currentGame.lastTurnTimestamp() > 0L;
+
+        if (localIsWhite) {
+            topClockTitle.setText("Rival (NEGRAS)");
+            bottomClockTitle.setText(localPlayer + " (BLANCAS)");
+            styleClockCard(topClockCard, topClockValue, blackLeft, running && currentGame.position().turn() == Color.BLACK);
+            styleClockCard(bottomClockCard, bottomClockValue, whiteLeft, running && currentGame.position().turn() == Color.WHITE);
+        } else {
+            topClockTitle.setText(activeRoom.whitePlayer() + " (BLANCAS)");
+            bottomClockTitle.setText(localPlayer + " (NEGRAS)");
+            styleClockCard(topClockCard, topClockValue, whiteLeft, running && currentGame.position().turn() == Color.WHITE);
+            styleClockCard(bottomClockCard, bottomClockValue, blackLeft, running && currentGame.position().turn() == Color.BLACK);
+        }
+
+        if (running && (whiteLeft == 0L || blackLeft == 0L)) {
+            triggerServerTimeoutCheck();
+        }
+    }
+
+    private void styleClockCard(JPanel card, JLabel valueLabel, long remainingMillis, boolean activeTurn) {
+        valueLabel.setText(formatClock(remainingMillis));
+        if (!activeTurn) {
+            card.setBackground(CARD_BG);
+            valueLabel.setForeground(TEXT_MUTED);
+            return;
+        }
+        boolean lowTime = remainingMillis <= 15_000L;
+        card.setBackground(lowTime ? CLOCK_LOW_BG : CLOCK_ACTIVE_BG);
+        valueLabel.setForeground(lowTime ? ALERT_CHECK : TEXT_PRIMARY);
+    }
+
+    private String formatClock(long millis) {
+        long clamped = Math.max(0L, millis);
+        long totalSeconds = clamped / 1000L;
+        long minutes = totalSeconds / 60L;
+        long seconds = totalSeconds % 60L;
+        if (clamped < 10_000L && clamped > 0L) {
+            long tenths = (clamped % 1000L) / 100L;
+            return String.format("%02d:%02d.%d", minutes, seconds, tenths);
+        }
+        return String.format("%02d:%02d", minutes, seconds);
+    }
+
+    private void triggerServerTimeoutCheck() {
+        Room room = activeRoom;
+        if (room == null || !timeoutRequestInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        CompletableFuture.supplyAsync(() -> checkTimeout.execute(room.code()))
+                .whenComplete((game, error) -> {
+                    timeoutRequestInFlight.set(false);
+                    if (game != null) {
+                        SwingUtilities.invokeLater(() -> renderGame(game));
+                    }
+                });
+    }
+
     private boolean shouldIgnoreUpdate(Game incoming) {
         if (currentGame == null || !incoming.id().equals(currentGame.id())) {
             return false;
@@ -407,8 +547,10 @@ public final class LobbyFrame extends JFrame {
         }
         return incoming.moves().size() == currentGame.moves().size()
                 && incoming.state() == currentGame.state()
+                && incoming.lastTurnTimestamp() == currentGame.lastTurnTimestamp()
                 && incoming.drawOfferedBy().equals(currentGame.drawOfferedBy());
     }
+
     private java.awt.Color resolveStatusColor(Game game) {
         if (game.state() == State.FINISHED) {
             return ALERT_SUCCESS;
@@ -447,11 +589,17 @@ public final class LobbyFrame extends JFrame {
     }
 
     private String buildAlertBanner(Game game) {
+        if (game.isTimeout()) {
+            return "   >>> ¡TIEMPO AGOTADO! Ganador: " + winnerLabel(game) + " <<<";
+        }
         if (game.isCheckmate()) {
             return "   >>> ¡JAQUE MATE! Ganador: " + winnerLabel(game) + " <<<";
         }
         if (game.state() == State.FINISHED) {
             return "   >>> ¡TABLAS (" + drawReasonLabel(game.drawReason()) + ")! <<<";
+        }
+        if (game.lastTurnTimestamp() <= 0L) {
+            return "   >>> Esperando rival (el reloj arrancará al unirse) <<<";
         }
         if (game.drawOfferedBy().isPresent()) {
             Color localColor = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
@@ -467,9 +615,14 @@ public final class LobbyFrame extends JFrame {
             return;
         }
         gameOverAnnounced = true;
-        String message = game.isCheckmate()
-                ? "¡Jaque mate! Ganador: " + winnerLabel(game)
-                : "La partida ha terminado en tablas por " + drawReasonLabel(game.drawReason()) + ".";
+        String message;
+        if (game.isTimeout()) {
+            message = "¡Tiempo agotado! Ganador: " + winnerLabel(game);
+        } else if (game.isCheckmate()) {
+            message = "¡Jaque mate! Ganador: " + winnerLabel(game);
+        } else {
+            message = "La partida ha terminado en tablas por " + drawReasonLabel(game.drawReason()) + ".";
+        }
         JOptionPane.showMessageDialog(this, message, "Fin de la partida", JOptionPane.INFORMATION_MESSAGE);
     }
 

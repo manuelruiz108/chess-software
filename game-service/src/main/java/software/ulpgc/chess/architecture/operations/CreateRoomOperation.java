@@ -2,6 +2,7 @@ package software.ulpgc.chess.architecture.operations;
 
 import software.ulpgc.chess.architecture.Operation;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.TimeControl;
 import software.ulpgc.chess.architecture.ports.in.CreateRoomUseCase;
 import software.ulpgc.chess.architecture.ports.out.Input;
 import software.ulpgc.chess.architecture.ports.out.Output;
@@ -23,14 +24,11 @@ public final class CreateRoomOperation implements Operation {
     @Override
     public void execute() {
         try {
-            Room room = createRoom.execute(input.param("player"));
-            output.status(201).send(serializer.serialize(room));
+            TimeControl control = TimeControl.parse(input.param("timeControl"));
+            Room created = createRoom.execute(input.param("player"), control);
+            output.status(201).send(serializer.serialize(created));
         } catch (IllegalArgumentException e) {
-            output.status(400).send(errorJson(e.getMessage()));
+            output.status(400).send("{\"error\":\"" + e.getMessage() + "\"}");
         }
-    }
-
-    private String errorJson(String message) {
-        return "{\"error\":\"" + message + "\"}";
     }
 }

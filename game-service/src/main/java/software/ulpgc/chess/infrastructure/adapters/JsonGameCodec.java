@@ -12,6 +12,7 @@ import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Position;
 import software.ulpgc.chess.architecture.model.Room;
 import software.ulpgc.chess.architecture.model.State;
+import software.ulpgc.chess.architecture.model.TimeControl;
 import software.ulpgc.chess.architecture.model.board.Color;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.architecture.model.board.Square;
@@ -74,6 +75,13 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 ? Color.valueOf(root.get("drawOfferedBy").getAsString())
                 : null;
         boolean inCheck = root.has("inCheck") && root.get("inCheck").getAsBoolean();
+        boolean timeout = root.has("timeout") && root.get("timeout").getAsBoolean();
+        TimeControl timeControl = root.has("timeControl")
+                ? TimeControl.parse(root.get("timeControl").getAsString())
+                : TimeControl.FIVE_MINUTES;
+        long whiteTime = root.has("whiteTimeMillis") ? root.get("whiteTimeMillis").getAsLong() : timeControl.initialMillis();
+        long blackTime = root.has("blackTimeMillis") ? root.get("blackTimeMillis").getAsLong() : timeControl.initialMillis();
+        long lastTimestamp = root.has("lastTurnTimestamp") ? root.get("lastTurnTimestamp").getAsLong() : 0L;
         return Game.restore(
                 root.get("id").getAsString(),
                 position,
@@ -82,6 +90,11 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 drawReason,
                 drawOfferedBy,
                 inCheck,
+                timeout,
+                timeControl,
+                whiteTime,
+                blackTime,
+                lastTimestamp,
                 readMoves(root.getAsJsonArray("moves")),
                 readHistory(root)
         );
@@ -121,6 +134,11 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
         root.addProperty("drawReason", game.drawReason().name());
         root.addProperty("drawOfferedBy", game.drawOfferedBy().map(Color::name).orElse(null));
         root.addProperty("inCheck", game.inCheck());
+        root.addProperty("timeout", game.isTimeout());
+        root.addProperty("timeControl", game.timeControl().name());
+        root.addProperty("whiteTimeMillis", game.whiteTimeMillis());
+        root.addProperty("blackTimeMillis", game.blackTimeMillis());
+        root.addProperty("lastTurnTimestamp", game.lastTurnTimestamp());
         root.addProperty("halfMoveClock", game.position().halfMoveClock());
         root.addProperty("enPassant", game.position().enPassantSquare().map(Square::notation).orElse(null));
         root.add("castling", writeCastling(game.position().castlingRight()));
@@ -164,6 +182,7 @@ public final class JsonGameCodec implements GameSerializer, GameDeserializer, Ro
                 c.get("bq").getAsBoolean()
         );
     }
+
     private JsonObject writeBoard(Board board) {
         JsonObject squares = new JsonObject();
         board.asMap().forEach((square, piece) -> {

@@ -4,6 +4,8 @@ import software.ulpgc.chess.architecture.domain.MoveValidator;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Move;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.TimeControl;
+import software.ulpgc.chess.architecture.model.board.Color;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import java.util.HashMap;
@@ -19,8 +21,8 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
     private final MoveValidator validator = MoveValidator.defaultRules();
 
     @Override
-    public Room createRoom(String playerName) {
-        Game game = Game.create(UUID.randomUUID().toString());
+    public Room createRoom(String playerName, TimeControl timeControl) {
+        Game game = Game.create(UUID.randomUUID().toString(), timeControl);
         Room room = Room.open("LOCAL1", game.id(), playerName);
         games.put(game.id(), game);
         rooms.put(room.code(), room);
@@ -33,8 +35,22 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
         if (room == null) throw new NoSuchElementException("Sala no encontrada");
         Room joined = room.join(playerName);
         rooms.put(roomCode, joined);
+        Game current = games.get(joined.gameId());
+        if (current != null) {
+            games.put(current.id(), current.startClock(System.currentTimeMillis()));
+        }
         notifyRoom(roomCode);
         return joined;
+    }
+
+    @Override
+    public Game checkTimeout(String roomCode) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        Game updated = games.get(room.gameId()).checkTimeout(System.currentTimeMillis());
+        games.put(updated.id(), updated);
+        notifyRoom(roomCode);
+        return updated;
     }
 
     @Override
@@ -58,6 +74,19 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
     }
 
     @Override
+    public Game offerDraw(String roomCode, String player) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        Color sender = room.colorOf(player)
+                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
+        Game current = games.get(room.gameId());
+        Game updated = current.offerDraw(sender);
+        games.put(updated.id(), updated);
+        notifyRoom(roomCode);
+        return updated;
+    }
+
+    @Override
     public Game fetchGame(String gameId) {
         return games.get(gameId);
     }
@@ -75,17 +104,5 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
     private void notifyRoom(String roomCode) {
         Runnable listener = listeners.get(roomCode);
         if (listener != null) listener.run();
-    }
-    @Override
-    public Game offerDraw(String roomCode, String player) {
-        Room room = rooms.get(roomCode);
-        if (room == null) throw new NoSuchElementException("Sala no encontrada");
-        software.ulpgc.chess.architecture.model.board.Color sender = room.colorOf(player)
-                .orElseThrow(() -> new IllegalStateException("No perteneces a esta sala"));
-        Game current = games.get(room.gameId());
-        Game updated = current.offerDraw(sender);
-        games.put(updated.id(), updated);
-        notifyRoom(roomCode);
-        return updated;
     }
 }

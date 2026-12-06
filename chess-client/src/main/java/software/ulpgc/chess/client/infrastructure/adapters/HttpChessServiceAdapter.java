@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.TimeControl;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import software.ulpgc.chess.infrastructure.adapters.JsonGameCodec;
@@ -53,9 +54,17 @@ public final class HttpChessServiceAdapter implements ChessServicePort {
     }
 
     @Override
-    public Room createRoom(String playerName) {
-        String payload = post("/rooms", gson.toJson(Map.of("player", playerName)));
-        return codec.deserializeRoom(payload);
+    public Room createRoom(String playerName, TimeControl timeControl) {
+        String body = gson.toJson(Map.of(
+                "player", playerName,
+                "timeControl", timeControl.name()
+        ));
+        return codec.deserializeRoom(post("/rooms", body));
+    }
+
+    @Override
+    public Game checkTimeout(String roomCode) {
+        return codec.deserialize(post("/rooms/" + roomCode + "/timeout", "{}"));
     }
 
     @Override

@@ -2,6 +2,7 @@ package software.ulpgc.chess.architecture.usecases;
 
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.architecture.model.Room;
+import software.ulpgc.chess.architecture.model.TimeControl;
 import software.ulpgc.chess.architecture.ports.in.CreateRoomUseCase;
 import software.ulpgc.chess.architecture.ports.out.GameStore;
 import software.ulpgc.chess.architecture.ports.out.RoomStore;
@@ -20,18 +21,14 @@ public final class CreateRoom implements CreateRoomUseCase {
     }
 
     @Override
-    public Room execute(String hostPlayer) {
-        validatePlayer(hostPlayer);
-        Game game = Game.create(UUID.randomUUID().toString());
-        Room room = Room.open(codeGenerator.get(), game.id(), hostPlayer.trim());
+    public Room execute(String playerName, TimeControl timeControl) {
+        if (playerName == null || playerName.isBlank()) {
+            throw new IllegalArgumentException("El nombre del jugador es obligatorio");
+        }
+        Game game = Game.create(UUID.randomUUID().toString(), timeControl);
+        Room room = Room.open(codeGenerator.get(), game.id(), playerName.trim());
         gameStore.save(game);
         roomStore.save(room);
         return room;
-    }
-
-    private void validatePlayer(String player) {
-        if (player == null || player.isBlank()) {
-            throw new IllegalArgumentException("Player name is required");
-        }
     }
 }
