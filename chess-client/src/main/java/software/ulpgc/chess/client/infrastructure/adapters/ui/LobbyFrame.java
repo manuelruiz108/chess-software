@@ -51,6 +51,7 @@ import java.awt.Insets;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -124,10 +125,12 @@ public final class LobbyFrame extends JFrame {
     private final JPanel topClockCard = new JPanel(new BorderLayout(4, 2));
     private final JLabel topClockTitle = new JLabel("Rival (NEGRAS)");
     private final JLabel topClockValue = new JLabel("05:00", SwingConstants.RIGHT);
+    private final JLabel topMaterialLabel = new JLabel("Sin capturas");
 
     private final JPanel bottomClockCard = new JPanel(new BorderLayout(4, 2));
     private final JLabel bottomClockTitle = new JLabel("Tú (BLANCAS)");
     private final JLabel bottomClockValue = new JLabel("05:00", SwingConstants.RIGHT);
+    private final JLabel bottomMaterialLabel = new JLabel("Sin capturas");
 
     private final ChessBoardPanel boardPanel;
     private final AtomicBoolean timeoutRequestInFlight = new AtomicBoolean(false);
@@ -320,8 +323,8 @@ public final class LobbyFrame extends JFrame {
         sidebar.setPreferredSize(new Dimension(285, 580));
         sidebar.setMinimumSize(new Dimension(260, 400));
 
-        configureClockCard(topClockCard, topClockTitle, topClockValue);
-        configureClockCard(bottomClockCard, bottomClockTitle, bottomClockValue);
+        configureClockCard(topClockCard, topClockTitle, topClockValue, topMaterialLabel);
+        configureClockCard(bottomClockCard, bottomClockTitle, bottomClockValue, bottomMaterialLabel);
 
         JPanel centerStack = new JPanel(new GridLayout(2, 1, 0, 8));
         centerStack.setOpaque(false);
@@ -334,7 +337,7 @@ public final class LobbyFrame extends JFrame {
         return sidebar;
     }
 
-    private void configureClockCard(JPanel card, JLabel title, JLabel value) {
+    private void configureClockCard(JPanel card, JLabel title, JLabel value, JLabel materialLabel) {
         card.setBackground(CARD_BG);
         card.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER_COLOR, 1, true),
@@ -344,8 +347,11 @@ public final class LobbyFrame extends JFrame {
         title.setFont(new Font("SansSerif", Font.BOLD, 12));
         value.setForeground(TEXT_PRIMARY);
         value.setFont(new Font("Monospaced", Font.BOLD, 24));
+        materialLabel.setForeground(ALERT_GOLD);
+        materialLabel.setFont(new Font("Serif", Font.PLAIN, 15));
         card.add(title, BorderLayout.WEST);
         card.add(value, BorderLayout.EAST);
+        card.add(materialLabel, BorderLayout.SOUTH);
     }
 
     private JScrollPane buildMovesScroll() {
@@ -480,8 +486,11 @@ public final class LobbyFrame extends JFrame {
             currentGame = null;
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
+            topMaterialLabel.setText("Sin capturas");
+            bottomMaterialLabel.setText("Sin capturas");
             codeField.setText(activeRoom.code());
             boardPanel.setOrientation(Color.WHITE);
+            boardPanel.setLocalColor(Color.WHITE);
             enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -498,8 +507,12 @@ public final class LobbyFrame extends JFrame {
             currentGame = null;
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
+            topMaterialLabel.setText("Sin capturas");
+            bottomMaterialLabel.setText("Sin capturas");
             codeField.setText(activeRoom.code());
-            boardPanel.setOrientation(activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK);
+            Color side = activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK;
+            boardPanel.setOrientation(side);
+            boardPanel.setLocalColor(side);
             enableChatControls(true);
             subscribeToRoom(activeRoom.code());
             refreshGameState();
@@ -529,8 +542,11 @@ public final class LobbyFrame extends JFrame {
             currentGame = null;
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
+            topMaterialLabel.setText("Sin capturas");
+            bottomMaterialLabel.setText("Sin capturas");
             codeField.setText(activeRoom.code());
             boardPanel.setOrientation(Color.WHITE);
+            boardPanel.setLocalColor(Color.WHITE);
             enableChatControls(true);
             sendChat.execute(activeRoom.code(), aiPlayerName, "¡Hola " + localPlayer + "! Jugamos en nivel " + chosen.label() + ".");
             refreshGameState();
@@ -730,6 +746,8 @@ public final class LobbyFrame extends JFrame {
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
             aiMoveInFlight.set(false);
+            topMaterialLabel.setText("Sin capturas");
+            bottomMaterialLabel.setText("Sin capturas");
         }
         renderGame(snapshot.game());
     }
@@ -753,6 +771,7 @@ public final class LobbyFrame extends JFrame {
         boardPanel.render(game.position(), game.inCheck(), lastMove);
         updateActionButtons(game, active, hasOpponent);
         updateClocksDisplay();
+        updateMaterialDisplay();
         String side = localIsWhite ? "BLANCAS" : "NEGRAS";
         String thinkingSuffix = isAiTurn(game) ? "  |  IA pensando jugada..." : "";
         statusLabel.setForeground(resolveStatusColor(game));
@@ -770,6 +789,18 @@ public final class LobbyFrame extends JFrame {
         triggerSoundIfChanged(game, previousMovesCount, previousState);
         announceIfFinished(game);
         triggerAiMoveIfNeeded(game);
+    }
+
+    private void updateMaterialDisplay() {
+        if (currentGame == null || activeRoom == null) {
+            topMaterialLabel.setText("Sin capturas");
+            bottomMaterialLabel.setText("Sin capturas");
+            return;
+        }
+        MaterialSummary summary = MaterialSummary.from(currentGame.position().board(), currentGame.moves());
+        boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
+        topMaterialLabel.setText(localIsWhite ? summary.blackCapturedText() : summary.whiteCapturedText());
+        bottomMaterialLabel.setText(localIsWhite ? summary.whiteCapturedText() : summary.blackCapturedText());
     }
 
     private boolean isAiTurn(Game game) {
@@ -820,7 +851,7 @@ public final class LobbyFrame extends JFrame {
             case MEDIUM -> 1_600L;
             case HARD -> 2_100L;
         };
-        return base + java.util.concurrent.ThreadLocalRandom.current().nextLong(450L);
+        return base + ThreadLocalRandom.current().nextLong(450L);
     }
 
     private void triggerSoundIfChanged(Game game, int previousMovesCount, State previousState) {
