@@ -9,6 +9,7 @@ import java.util.List;
 public interface ChessServicePort {
     Room createRoom(String playerName, TimeControl timeControl);
     Room joinRoom(String roomCode, String playerName);
+    Room fetchRoom(String roomCode);
     List<Room> openRooms();
     Game sendMove(String roomCode, String player, String from, String to, Piece.Type promotion);
     Game offerDraw(String roomCode, String player);

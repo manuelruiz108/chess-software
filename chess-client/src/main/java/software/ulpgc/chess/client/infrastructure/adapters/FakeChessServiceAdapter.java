@@ -153,4 +153,11 @@ public final class FakeChessServiceAdapter implements ChessServicePort {
         notifyRoom(roomCode);
         return nextGame;
     }
+
+    @Override
+    public Room fetchRoom(String roomCode) {
+        Room room = rooms.get(roomCode);
+        if (room == null) throw new NoSuchElementException("Sala no encontrada");
+        return room;
+    }
 }

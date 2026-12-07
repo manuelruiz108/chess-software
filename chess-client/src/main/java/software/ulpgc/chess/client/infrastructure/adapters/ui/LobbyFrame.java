@@ -70,6 +70,9 @@ public final class LobbyFrame extends JFrame {
     private static final java.awt.Color ALERT_GOLD = new java.awt.Color(251, 191, 36);
     private static final java.awt.Color ALERT_SUCCESS = new java.awt.Color(52, 211, 153);
 
+    private record RoomSnapshot(Room room, Game game) {
+    }
+
     private final CreateRoomUseCase createRoom;
     private final JoinRoomUseCase joinRoom;
     private final ListRoomsUseCase listRooms;
@@ -498,24 +501,20 @@ public final class LobbyFrame extends JFrame {
         if (activeRoom == null) {
             return;
         }
-        try {
-            Game updated = requestRematch.execute(activeRoom.code(), localPlayer);
-            if (!updated.id().equals(activeRoom.gameId())) {
-                switchToRematchGame(updated);
-            } else {
-                renderGame(updated);
+        String code = activeRoom.code();
+        CompletableFuture.supplyAsync(() -> {
+            requestRematch.execute(code, localPlayer);
+            Room latestRoom = syncGame.room(code);
+            Game latestGame = syncGame.current(latestRoom.gameId());
+            return new RoomSnapshot(latestRoom, latestGame);
+        }).whenComplete((snapshot, error) -> SwingUtilities.invokeLater(() -> {
+            if (error != null) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                showError(cause.getMessage());
+                return;
             }
-        } catch (RuntimeException e) {
-            showError(e.getMessage());
-        }
-    }
-
-    private void switchToRematchGame(Game nextGame) {
-        activeRoom = activeRoom.withNextGame(nextGame.id(), true);
-        currentGame = null;
-        gameOverAnnounced = false;
-        timeoutRequestInFlight.set(false);
-        renderGame(nextGame);
+            applyRoomSnapshot(snapshot);
+        }));
     }
 
     private void handleRefreshRooms() {
@@ -530,7 +529,9 @@ public final class LobbyFrame extends JFrame {
 
     private void handleJoinSelected() {
         String item = (String) openRoomsCombo.getSelectedItem();
-        if (item == null) return;
+        if (item == null) {
+            return;
+        }
         handleJoinRoom(item.split(" ")[0]);
     }
 
@@ -589,29 +590,29 @@ public final class LobbyFrame extends JFrame {
 
     private void refreshGameState() {
         Room room = activeRoom;
-        if (room == null) return;
-        CompletableFuture.supplyAsync(() -> syncGame.current(room.gameId()))
-                .thenAccept(game -> SwingUtilities.invokeLater(() -> {
-                    if (activeRoom == null) {
-                        return;
-                    }
-                    if (game.nextGameId().isPresent() && game.id().equals(activeRoom.gameId())) {
-                        followNextGame(game.nextGameId().get());
-                        return;
-                    }
-                    if (activeRoom.gameId().equals(game.id())) {
-                        renderGame(game);
-                    }
-                }));
+        if (room == null) {
+            return;
+        }
+        String code = room.code();
+        CompletableFuture.supplyAsync(() -> {
+            Room latestRoom = syncGame.room(code);
+            Game latestGame = syncGame.current(latestRoom.gameId());
+            return new RoomSnapshot(latestRoom, latestGame);
+        }).thenAccept(snapshot -> SwingUtilities.invokeLater(() -> applyRoomSnapshot(snapshot)));
     }
 
-    private void followNextGame(String nextGameId) {
-        CompletableFuture.supplyAsync(() -> syncGame.current(nextGameId))
-                .thenAccept(nextGame -> SwingUtilities.invokeLater(() -> {
-                    if (activeRoom != null && !nextGame.id().equals(activeRoom.gameId())) {
-                        switchToRematchGame(nextGame);
-                    }
-                }));
+    private void applyRoomSnapshot(RoomSnapshot snapshot) {
+        if (activeRoom == null || !activeRoom.code().equals(snapshot.room().code())) {
+            return;
+        }
+        boolean gameChanged = !activeRoom.gameId().equals(snapshot.room().gameId());
+        activeRoom = snapshot.room();
+        if (gameChanged) {
+            currentGame = null;
+            gameOverAnnounced = false;
+            timeoutRequestInFlight.set(false);
+        }
+        renderGame(snapshot.game());
     }
 
     private void renderGame(Game game) {
@@ -625,7 +626,7 @@ public final class LobbyFrame extends JFrame {
         boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
         boardPanel.setOrientation(localIsWhite ? Color.WHITE : Color.BLACK);
         boolean active = game.state() == State.IN_PROGRESS;
-        boolean hasOpponent = game.lastTurnTimestamp() > 0L || !game.moves().isEmpty();
+        boolean hasOpponent = activeRoom.isFull() || game.lastTurnTimestamp() > 0L || !game.moves().isEmpty();
         boardPanel.setPlayable(active);
         boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
         updateActionButtons(game, active, hasOpponent);
@@ -683,7 +684,7 @@ public final class LobbyFrame extends JFrame {
         boolean running = currentGame.state() == State.IN_PROGRESS && currentGame.lastTurnTimestamp() > 0L;
 
         if (localIsWhite) {
-            topClockTitle.setText("Rival (NEGRAS)");
+            topClockTitle.setText(activeRoom.blackPlayer().orElse("Rival") + " (NEGRAS)");
             bottomClockTitle.setText(localPlayer + " (BLANCAS)");
             styleClockCard(topClockCard, topClockValue, blackLeft, running && currentGame.position().turn() == Color.BLACK);
             styleClockCard(bottomClockCard, bottomClockValue, whiteLeft, running && currentGame.position().turn() == Color.WHITE);

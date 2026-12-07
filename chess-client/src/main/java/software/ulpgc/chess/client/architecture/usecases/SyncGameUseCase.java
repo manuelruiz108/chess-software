@@ -1,5 +1,6 @@
 package software.ulpgc.chess.client.architecture.usecases;
 
+import software.ulpgc.chess.architecture.model.Room;
 import software.ulpgc.chess.architecture.model.Game;
 import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import java.util.List;
@@ -21,5 +22,9 @@ public final class SyncGameUseCase {
 
     public void subscribe(String roomCode, Runnable onUpdate) {
         service.subscribeRoom(roomCode, onUpdate);
+    }
+
+    public Room room(String roomCode) {
+        return service.fetchRoom(roomCode);
     }
 }

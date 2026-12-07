@@ -5,6 +5,7 @@ import io.javalin.Javalin;
 import io.javalin.http.Context;
 import software.ulpgc.chess.architecture.domain.MoveValidator;
 import software.ulpgc.chess.architecture.operations.CreateRoomOperation;
+import software.ulpgc.chess.architecture.operations.GetRoomOperation;
 import software.ulpgc.chess.architecture.operations.JoinRoomOperation;
 import software.ulpgc.chess.architecture.operations.ListRoomsOperation;
 import software.ulpgc.chess.architecture.operations.OfferDrawOperation;
@@ -18,6 +19,7 @@ import software.ulpgc.chess.architecture.ports.in.CheckTimeoutUseCase;
 import software.ulpgc.chess.architecture.ports.in.CreateRoomUseCase;
 import software.ulpgc.chess.architecture.ports.in.GetGameUseCase;
 import software.ulpgc.chess.architecture.ports.in.GetHistoryUseCase;
+import software.ulpgc.chess.architecture.ports.in.GetRoomUseCase;
 import software.ulpgc.chess.architecture.ports.in.JoinRoomUseCase;
 import software.ulpgc.chess.architecture.ports.in.ListRoomsUseCase;
 import software.ulpgc.chess.architecture.ports.in.OfferDrawUseCase;
@@ -33,6 +35,7 @@ import software.ulpgc.chess.architecture.usecases.CheckTimeout;
 import software.ulpgc.chess.architecture.usecases.CreateRoom;
 import software.ulpgc.chess.architecture.usecases.GetGame;
 import software.ulpgc.chess.architecture.usecases.GetHistory;
+import software.ulpgc.chess.architecture.usecases.GetRoom;
 import software.ulpgc.chess.architecture.usecases.JoinRoom;
 import software.ulpgc.chess.architecture.usecases.ListRooms;
 import software.ulpgc.chess.architecture.usecases.OfferDraw;
@@ -60,6 +63,7 @@ public final class Main {
         CreateRoomUseCase createRoom = new CreateRoom(roomStore, gameStore, Main::shortCode);
         JoinRoomUseCase joinRoom = new JoinRoom(roomStore, gameStore, notifier);
         ListRoomsUseCase listRooms = new ListRooms(roomStore);
+        GetRoomUseCase getRoom = new GetRoom(roomStore);
         PlayMoveUseCase playMove = new PlayMove(roomStore, gameStore, MoveValidator.defaultRules(), notifier);
         OfferDrawUseCase offerDraw = new OfferDraw(roomStore, gameStore, notifier);
         ResignGameUseCase resignGame = new ResignGame(roomStore, gameStore, notifier);
@@ -74,6 +78,7 @@ public final class Main {
                         ctx.status(400).contentType("application/json").result("{\"error\":\"Malformed JSON\"}"))
                 .post("/rooms", ctx -> new CreateRoomOperation(inputOf(ctx, codec), outputOf(ctx), createRoom, codec).execute())
                 .get("/rooms", ctx -> new ListRoomsOperation(outputOf(ctx), listRooms, codec).execute())
+                .get("/rooms/{code}", ctx -> new GetRoomOperation(inputOf(ctx, codec), outputOf(ctx), getRoom, codec).execute())
                 .post("/rooms/{code}/join", ctx -> new JoinRoomOperation(inputOf(ctx, codec), outputOf(ctx), joinRoom, codec).execute())
                 .post("/rooms/{code}/moves", ctx -> new UpdateGameOperation(inputOf(ctx, codec), outputOf(ctx), playMove, codec).execute())
                 .post("/rooms/{code}/draw", ctx -> new OfferDrawOperation(inputOf(ctx, codec), outputOf(ctx), offerDraw, codec).execute())
