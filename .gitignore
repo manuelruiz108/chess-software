@@ -1,38 +1,40 @@
+# Compilación Java y Maven
 target/
-!.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+*.class
+*.jar
+*.war
+*.ear
+hs_err_pid*
 
-### IntelliJ IDEA ###
-.idea/modules.xml
-.idea/jarRepositories.xml
-.idea/compiler.xml
-.idea/libraries/
-*.iws
+# IntelliJ IDEA y otros IDEs
+.idea/
 *.iml
+*.iws
 *.ipr
-
-### Eclipse ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
+out/
 .vscode/
+.settings/
+.project
+.classpath
 
-### Mac OS ###
+# Persistencia local de partidas, salas y bases de datos
+games/
+rooms/
+*.db
+*.sqlite
+*.sqlite3
+
+# Variables de entorno y credenciales
+.env
+.env.*
+*.local.properties
+
+# Logs y archivos temporales
+logs/
+*.log
+*.tmp
+
+# Archivos del sistema operativo (Windows / macOS)
+Thumbs.db
+desktop.ini
 .DS_Store
