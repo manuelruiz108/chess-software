@@ -10,6 +10,9 @@ import software.ulpgc.chess.architecture.model.board.Color;
 import software.ulpgc.chess.architecture.model.board.Piece;
 import software.ulpgc.chess.architecture.model.board.Rank;
 import software.ulpgc.chess.architecture.model.board.Square;
+import software.ulpgc.chess.client.architecture.ai.AiDifficulty;
+import software.ulpgc.chess.client.architecture.ai.ChessAiEngine;
+import software.ulpgc.chess.client.architecture.ports.ChessServicePort;
 import software.ulpgc.chess.client.architecture.usecases.CheckTimeoutUseCase;
 import software.ulpgc.chess.client.architecture.usecases.CreateRoomUseCase;
 import software.ulpgc.chess.client.architecture.usecases.JoinRoomUseCase;
@@ -20,6 +23,7 @@ import software.ulpgc.chess.client.architecture.usecases.RematchUseCase;
 import software.ulpgc.chess.client.architecture.usecases.ResignUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SendChatUseCase;
 import software.ulpgc.chess.client.architecture.usecases.SyncGameUseCase;
+import software.ulpgc.chess.client.infrastructure.adapters.FakeChessServiceAdapter;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -65,6 +69,7 @@ public final class LobbyFrame extends JFrame {
     private static final java.awt.Color BTN_AMBER = new java.awt.Color(217, 119, 6);
     private static final java.awt.Color BTN_CRIMSON = new java.awt.Color(220, 38, 38);
     private static final java.awt.Color BTN_VIOLET = new java.awt.Color(124, 58, 237);
+    private static final java.awt.Color BTN_TEAL = new java.awt.Color(13, 148, 136);
     private static final java.awt.Color BTN_SLATE = new java.awt.Color(71, 85, 105);
     private static final java.awt.Color ALERT_CHECK = new java.awt.Color(255, 107, 107);
     private static final java.awt.Color ALERT_GOLD = new java.awt.Color(251, 191, 36);
@@ -73,25 +78,43 @@ public final class LobbyFrame extends JFrame {
     private record RoomSnapshot(Room room, Game game) {
     }
 
-    private final CreateRoomUseCase createRoom;
-    private final JoinRoomUseCase joinRoom;
-    private final ListRoomsUseCase listRooms;
-    private final MakeMoveUseCase makeMove;
-    private final OfferDrawUseCase offerDraw;
-    private final ResignUseCase resignGame;
-    private final RematchUseCase requestRematch;
-    private final CheckTimeoutUseCase checkTimeout;
-    private final SendChatUseCase sendChat;
-    private final SyncGameUseCase syncGame;
+    private final CreateRoomUseCase onlineCreateRoom;
+    private final JoinRoomUseCase onlineJoinRoom;
+    private final ListRoomsUseCase onlineListRooms;
+    private final MakeMoveUseCase onlineMakeMove;
+    private final OfferDrawUseCase onlineOfferDraw;
+    private final ResignUseCase onlineResignGame;
+    private final RematchUseCase onlineRequestRematch;
+    private final CheckTimeoutUseCase onlineCheckTimeout;
+    private final SendChatUseCase onlineSendChat;
+    private final SyncGameUseCase onlineSyncGame;
+
+    private CreateRoomUseCase createRoom;
+    private JoinRoomUseCase joinRoom;
+    private ListRoomsUseCase listRooms;
+    private MakeMoveUseCase makeMove;
+    private OfferDrawUseCase offerDraw;
+    private ResignUseCase resignGame;
+    private RematchUseCase requestRematch;
+    private CheckTimeoutUseCase checkTimeout;
+    private SendChatUseCase sendChat;
+    private SyncGameUseCase syncGame;
+
+    private final ChessAiEngine aiEngine = new ChessAiEngine();
+    private final AtomicBoolean aiMoveInFlight = new AtomicBoolean(false);
+    private boolean vsAiMode;
+    private String aiPlayerName;
+    private AiDifficulty activeAiDifficulty = AiDifficulty.MEDIUM;
 
     private final JTextField playerField = new JTextField(10);
     private final JComboBox<TimeControl> timeControlCombo = new JComboBox<>(TimeControl.values());
     private final JTextField codeField = new JTextField(7);
     private final JComboBox<String> openRoomsCombo = new JComboBox<>();
+    private final JComboBox<AiDifficulty> aiDifficultyCombo = new JComboBox<>(AiDifficulty.values());
     private final JButton drawButton = new JButton("Ofrecer Tablas");
     private final JButton resignButton = new JButton("Rendirse");
     private final JButton rematchButton = new JButton("Revancha");
-    private final JLabel statusLabel = new JLabel("Crea una sala eligiendo tiempo o únete con un código");
+    private final JLabel statusLabel = new JLabel("Crea una sala, únete con un código o juega contra la IA");
     private final JTextArea movesArea = new JTextArea();
 
     private final JTextArea chatArea = new JTextArea();
@@ -125,32 +148,68 @@ public final class LobbyFrame extends JFrame {
             CheckTimeoutUseCase checkTimeout,
             SendChatUseCase sendChat,
             SyncGameUseCase syncGame) {
-        this.createRoom = createRoom;
-        this.joinRoom = joinRoom;
-        this.listRooms = listRooms;
-        this.makeMove = makeMove;
-        this.offerDraw = offerDraw;
-        this.resignGame = resignGame;
-        this.requestRematch = requestRematch;
-        this.checkTimeout = checkTimeout;
-        this.sendChat = sendChat;
-        this.syncGame = syncGame;
+        this.onlineCreateRoom = createRoom;
+        this.onlineJoinRoom = joinRoom;
+        this.onlineListRooms = listRooms;
+        this.onlineMakeMove = makeMove;
+        this.onlineOfferDraw = offerDraw;
+        this.onlineResignGame = resignGame;
+        this.onlineRequestRematch = requestRematch;
+        this.onlineCheckTimeout = checkTimeout;
+        this.onlineSendChat = sendChat;
+        this.onlineSyncGame = syncGame;
+        activateOnlineGateway();
         this.boardPanel = new ChessBoardPanel(this::onMoveAttempt, true);
         timeControlCombo.setSelectedItem(TimeControl.FIVE_MINUTES);
+        aiDifficultyCombo.setSelectedItem(AiDifficulty.MEDIUM);
         configureWindow();
         startClockTicker();
+    }
+
+    private void activateOnlineGateway() {
+        this.vsAiMode = false;
+        this.aiPlayerName = null;
+        this.aiMoveInFlight.set(false);
+        this.createRoom = onlineCreateRoom;
+        this.joinRoom = onlineJoinRoom;
+        this.listRooms = onlineListRooms;
+        this.makeMove = onlineMakeMove;
+        this.offerDraw = onlineOfferDraw;
+        this.resignGame = onlineResignGame;
+        this.requestRematch = onlineRequestRematch;
+        this.checkTimeout = onlineCheckTimeout;
+        this.sendChat = onlineSendChat;
+        this.syncGame = onlineSyncGame;
+    }
+
+    private void activateLocalAiGateway(AiDifficulty difficulty) {
+        ChessServicePort localAiService = new FakeChessServiceAdapter();
+        this.vsAiMode = true;
+        this.activeAiDifficulty = difficulty;
+        this.aiPlayerName = difficulty.label();
+        this.aiMoveInFlight.set(false);
+        this.createRoom = new CreateRoomUseCase(localAiService);
+        this.joinRoom = new JoinRoomUseCase(localAiService);
+        this.listRooms = new ListRoomsUseCase(localAiService);
+        this.makeMove = new MakeMoveUseCase(localAiService);
+        this.offerDraw = new OfferDrawUseCase(localAiService);
+        this.resignGame = new ResignUseCase(localAiService);
+        this.requestRematch = new RematchUseCase(localAiService);
+        this.checkTimeout = new CheckTimeoutUseCase(localAiService);
+        this.sendChat = new SendChatUseCase(localAiService);
+        this.syncGame = new SyncGameUseCase(localAiService);
     }
 
     private void configureWindow() {
         setTitle("Chess Software - ULPGC");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setMinimumSize(new Dimension(1020, 750));
+        setMinimumSize(new Dimension(1040, 750));
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(new Font("SansSerif", Font.BOLD, 13));
         tabs.setBackground(CARD_BG);
         tabs.setForeground(TEXT_PRIMARY);
         tabs.addTab("Partida en Sala", buildGameTab());
-        tabs.addTab("Histórico y Replay", new HistoryReplayPanel(syncGame));
+        tabs.addTab("Histórico y Replay", new HistoryReplayPanel(onlineSyncGame));
         setContentPane(tabs);
         pack();
         setLocationRelativeTo(null);
@@ -204,7 +263,7 @@ public final class LobbyFrame extends JFrame {
 
         styleTextField(playerField);
         styleTextField(codeField);
-        styleTimeCombo(timeControlCombo);
+        styleGenericCombo(timeControlCombo, 140);
 
         addGridItem(row, styledLabel("Jugador:"), 0, 0.0, false);
         addGridItem(row, playerField, 1, 0.45, true);
@@ -226,14 +285,21 @@ public final class LobbyFrame extends JFrame {
 
         JButton refreshButton = styleButton(new JButton("Listar Abiertas"), BTN_SLATE);
         JButton joinListedButton = styleButton(new JButton("Entrar en Seleccionada"), BTN_BLUE);
+        JButton playAiButton = styleButton(new JButton("Jugar vs IA"), BTN_TEAL);
+
         refreshButton.addActionListener(e -> handleRefreshRooms());
         joinListedButton.addActionListener(e -> handleJoinSelected());
-        styleComboBox(openRoomsCombo, 300, "ABC123 (Jugador Blanca)");
+        playAiButton.addActionListener(e -> handleStartVsAi());
+        styleComboBox(openRoomsCombo, 240, "ABC123 (Jugador Blanca)");
+        styleGenericCombo(aiDifficultyCombo, 115);
 
-        addGridItem(row, styledLabel("Salas disponibles:"), 0, 0.0, false);
+        addGridItem(row, styledLabel("Salas:"), 0, 0.0, false);
         addGridItem(row, openRoomsCombo, 1, 1.0, true);
         addGridItem(row, refreshButton, 2, 0.0, false);
         addGridItem(row, joinListedButton, 3, 0.0, false);
+        addGridItem(row, styledLabel("Modo Solitario:"), 4, 0.0, false);
+        addGridItem(row, aiDifficultyCombo, 5, 0.0, false);
+        addGridItem(row, playAiButton, 6, 0.0, false);
         return row;
     }
 
@@ -375,8 +441,8 @@ public final class LobbyFrame extends JFrame {
         ));
     }
 
-    private void styleTimeCombo(JComboBox<TimeControl> combo) {
-        combo.setPreferredSize(new Dimension(140, 32));
+    private void styleGenericCombo(JComboBox<?> combo, int width) {
+        combo.setPreferredSize(new Dimension(width, 32));
         combo.setBackground(INPUT_BG);
         combo.setForeground(TEXT_PRIMARY);
         combo.setFont(new Font("SansSerif", Font.BOLD, 12));
@@ -407,6 +473,7 @@ public final class LobbyFrame extends JFrame {
 
     private void handleCreateRoom() {
         try {
+            activateOnlineGateway();
             localPlayer = playerField.getText().trim();
             TimeControl selectedControl = (TimeControl) timeControlCombo.getSelectedItem();
             activeRoom = createRoom.execute(localPlayer, selectedControl);
@@ -425,6 +492,7 @@ public final class LobbyFrame extends JFrame {
 
     private void handleJoinRoom(String code) {
         try {
+            activateOnlineGateway();
             localPlayer = playerField.getText().trim();
             activeRoom = joinRoom.execute(code, localPlayer);
             currentGame = null;
@@ -434,6 +502,37 @@ public final class LobbyFrame extends JFrame {
             boardPanel.setOrientation(activeRoom.whitePlayer().equals(localPlayer) ? Color.WHITE : Color.BLACK);
             enableChatControls(true);
             subscribeToRoom(activeRoom.code());
+            refreshGameState();
+        } catch (RuntimeException e) {
+            showError(e.getMessage());
+        }
+    }
+
+    private void handleStartVsAi() {
+        try {
+            AiDifficulty difficulty = (AiDifficulty) aiDifficultyCombo.getSelectedItem();
+            AiDifficulty chosen = difficulty != null ? difficulty : AiDifficulty.MEDIUM;
+            activateLocalAiGateway(chosen);
+
+            String typedName = playerField.getText().trim();
+            localPlayer = typedName.isEmpty() ? "Jugador" : typedName;
+            if (typedName.isEmpty()) {
+                playerField.setText(localPlayer);
+            }
+            if (localPlayer.equals(aiPlayerName)) {
+                localPlayer = localPlayer + " (Tú)";
+            }
+
+            TimeControl selectedControl = (TimeControl) timeControlCombo.getSelectedItem();
+            Room created = createRoom.execute(localPlayer, selectedControl);
+            activeRoom = joinRoom.execute(created.code(), aiPlayerName);
+            currentGame = null;
+            gameOverAnnounced = false;
+            timeoutRequestInFlight.set(false);
+            codeField.setText(activeRoom.code());
+            boardPanel.setOrientation(Color.WHITE);
+            enableChatControls(true);
+            sendChat.execute(activeRoom.code(), aiPlayerName, "¡Hola " + localPlayer + "! Jugamos en nivel " + chosen.label() + ".");
             refreshGameState();
         } catch (RuntimeException e) {
             showError(e.getMessage());
@@ -454,15 +553,20 @@ public final class LobbyFrame extends JFrame {
             return;
         }
         chatInputField.setText("");
-        CompletableFuture.supplyAsync(() -> sendChat.execute(activeRoom.code(), localPlayer, text))
-                .whenComplete((updated, error) -> SwingUtilities.invokeLater(() -> {
-                    if (error != null) {
-                        Throwable cause = error.getCause() != null ? error.getCause() : error;
-                        showError(cause.getMessage());
-                    } else if (updated != null) {
-                        renderGame(updated);
-                    }
-                }));
+        CompletableFuture.supplyAsync(() -> {
+            Game updated = sendChat.execute(activeRoom.code(), localPlayer, text);
+            if (vsAiMode && aiPlayerName != null) {
+                updated = sendChat.execute(activeRoom.code(), aiPlayerName, "¡Buena jugada, sigamos!");
+            }
+            return updated;
+        }).whenComplete((updated, error) -> SwingUtilities.invokeLater(() -> {
+            if (error != null) {
+                Throwable cause = error.getCause() != null ? error.getCause() : error;
+                showError(cause.getMessage());
+            } else if (updated != null) {
+                renderGame(updated);
+            }
+        }));
     }
 
     private void handleOfferDraw() {
@@ -470,7 +574,18 @@ public final class LobbyFrame extends JFrame {
             return;
         }
         try {
-            renderGame(offerDraw.execute(activeRoom.code(), localPlayer));
+            Game updated = offerDraw.execute(activeRoom.code(), localPlayer);
+            if (vsAiMode && aiPlayerName != null && updated.state() == State.IN_PROGRESS) {
+                int eval = aiEngine.evaluatePosition(updated.position());
+                Color aiColor = activeRoom.whitePlayer().equals(aiPlayerName) ? Color.WHITE : Color.BLACK;
+                int aiAdvantage = aiColor == Color.WHITE ? eval : -eval;
+                if (aiAdvantage <= -200) {
+                    updated = offerDraw.execute(activeRoom.code(), aiPlayerName);
+                } else {
+                    updated = sendChat.execute(activeRoom.code(), aiPlayerName, "De momento prefiero seguir jugando.");
+                }
+            }
+            renderGame(updated);
         } catch (RuntimeException e) {
             showError(e.getMessage());
         }
@@ -504,6 +619,9 @@ public final class LobbyFrame extends JFrame {
         String code = activeRoom.code();
         CompletableFuture.supplyAsync(() -> {
             requestRematch.execute(code, localPlayer);
+            if (vsAiMode && aiPlayerName != null) {
+                requestRematch.execute(code, aiPlayerName);
+            }
             Room latestRoom = syncGame.room(code);
             Game latestGame = syncGame.current(latestRoom.gameId());
             return new RoomSnapshot(latestRoom, latestGame);
@@ -519,7 +637,7 @@ public final class LobbyFrame extends JFrame {
 
     private void handleRefreshRooms() {
         try {
-            List<Room> rooms = listRooms.execute();
+            List<Room> rooms = onlineListRooms.execute();
             openRoomsCombo.removeAllItems();
             rooms.forEach(room -> openRoomsCombo.addItem(room.code() + " (" + room.whitePlayer() + ")"));
         } catch (RuntimeException e) {
@@ -611,6 +729,7 @@ public final class LobbyFrame extends JFrame {
             currentGame = null;
             gameOverAnnounced = false;
             timeoutRequestInFlight.set(false);
+            aiMoveInFlight.set(false);
         }
         renderGame(snapshot.game());
     }
@@ -632,11 +751,13 @@ public final class LobbyFrame extends JFrame {
         updateActionButtons(game, active, hasOpponent);
         updateClocksDisplay();
         String side = localIsWhite ? "BLANCAS" : "NEGRAS";
+        String thinkingSuffix = isAiTurn(game) ? "  |  Pensando jugada..." : "";
         statusLabel.setForeground(resolveStatusColor(game));
         statusLabel.setText("Sala: " + activeRoom.code()
                 + "  |  Ritmo: " + game.timeControl().label()
                 + "  |  Juegas con: " + side
                 + "  |  Turno: " + game.position().turn()
+                + thinkingSuffix
                 + buildAlertBanner(game));
         movesArea.setText(formatMoves(game.moves()));
         if (game.chatMessages().size() != previousChatSize) {
@@ -645,6 +766,44 @@ public final class LobbyFrame extends JFrame {
         }
         triggerSoundIfChanged(game, previousMovesCount, previousState);
         announceIfFinished(game);
+        triggerAiMoveIfNeeded(game);
+    }
+
+    private boolean isAiTurn(Game game) {
+        if (!vsAiMode || activeRoom == null || aiPlayerName == null || game.state() != State.IN_PROGRESS) {
+            return false;
+        }
+        Color aiColor = activeRoom.whitePlayer().equals(aiPlayerName) ? Color.WHITE : Color.BLACK;
+        return game.position().turn() == aiColor;
+    }
+
+    private void triggerAiMoveIfNeeded(Game game) {
+        if (!isAiTurn(game) || !aiMoveInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        String roomCode = activeRoom.code();
+        String gameId = game.id();
+        String botName = aiPlayerName;
+        AiDifficulty difficulty = activeAiDifficulty;
+
+        CompletableFuture.supplyAsync(() -> {
+            try {
+                Thread.sleep(320L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            Optional<Move> chosen = aiEngine.chooseMove(game.position(), difficulty);
+            if (chosen.isEmpty()) {
+                return null;
+            }
+            Move move = chosen.get();
+            return makeMove.execute(roomCode, botName, move.from(), move.to(), move.promotion());
+        }).whenComplete((updated, error) -> SwingUtilities.invokeLater(() -> {
+            aiMoveInFlight.set(false);
+            if (error == null && updated != null && activeRoom != null && activeRoom.gameId().equals(gameId)) {
+                renderGame(updated);
+            }
+        }));
     }
 
     private void triggerSoundIfChanged(Game game, int previousMovesCount, State previousState) {
