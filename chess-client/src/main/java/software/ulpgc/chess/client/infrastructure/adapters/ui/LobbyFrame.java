@@ -743,15 +743,18 @@ public final class LobbyFrame extends JFrame {
         int previousChatSize = currentGame == null ? -1 : currentGame.chatMessages().size();
         currentGame = game;
         boolean localIsWhite = activeRoom.whitePlayer().equals(localPlayer);
-        boardPanel.setOrientation(localIsWhite ? Color.WHITE : Color.BLACK);
+        Color localColor = localIsWhite ? Color.WHITE : Color.BLACK;
+        boardPanel.setOrientation(localColor);
+        boardPanel.setLocalColor(localColor);
         boolean active = game.state() == State.IN_PROGRESS;
         boolean hasOpponent = activeRoom.isFull() || game.lastTurnTimestamp() > 0L || !game.moves().isEmpty();
         boardPanel.setPlayable(active);
-        boardPanel.render(game.position().board(), game.inCheck(), game.position().turn());
+        Move lastMove = game.moves().isEmpty() ? null : game.moves().get(game.moves().size() - 1);
+        boardPanel.render(game.position(), game.inCheck(), lastMove);
         updateActionButtons(game, active, hasOpponent);
         updateClocksDisplay();
         String side = localIsWhite ? "BLANCAS" : "NEGRAS";
-        String thinkingSuffix = isAiTurn(game) ? "  |  Pensando jugada..." : "";
+        String thinkingSuffix = isAiTurn(game) ? "  |  IA pensando jugada..." : "";
         statusLabel.setForeground(resolveStatusColor(game));
         statusLabel.setText("Sala: " + activeRoom.code()
                 + "  |  Ritmo: " + game.timeControl().label()
@@ -787,12 +790,17 @@ public final class LobbyFrame extends JFrame {
         AiDifficulty difficulty = activeAiDifficulty;
 
         CompletableFuture.supplyAsync(() -> {
-            try {
-                Thread.sleep(320L);
-            } catch (InterruptedException ignored) {
-                Thread.currentThread().interrupt();
-            }
+            long start = System.currentTimeMillis();
             Optional<Move> chosen = aiEngine.chooseMove(game.position(), difficulty);
+            long elapsed = System.currentTimeMillis() - start;
+            long remainingPause = Math.max(0L, thinkingDelayMillis(difficulty) - elapsed);
+            if (remainingPause > 0L) {
+                try {
+                    Thread.sleep(remainingPause);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             if (chosen.isEmpty()) {
                 return null;
             }
@@ -804,6 +812,15 @@ public final class LobbyFrame extends JFrame {
                 renderGame(updated);
             }
         }));
+    }
+
+    private long thinkingDelayMillis(AiDifficulty difficulty) {
+        long base = switch (difficulty) {
+            case EASY -> 1_100L;
+            case MEDIUM -> 1_600L;
+            case HARD -> 2_100L;
+        };
+        return base + java.util.concurrent.ThreadLocalRandom.current().nextLong(450L);
     }
 
     private void triggerSoundIfChanged(Game game, int previousMovesCount, State previousState) {

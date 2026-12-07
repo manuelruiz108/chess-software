@@ -152,8 +152,6 @@ public final class Game implements Iterable<Move> {
         if (timedOut.state() == State.FINISHED) {
             return timedOut;
         }
-        long nextWhiteMillis = remainingWhiteMillis(nowMillis);
-        long nextBlackMillis = remainingBlackMillis(nowMillis);
         Position nextPosition = position.advance(move);
         List<String> nextHistory = appendHistory(nextPosition.repetitionKey());
         boolean nextInCheck = validator.isInCheck(nextPosition);
@@ -162,6 +160,9 @@ public final class Game implements Iterable<Move> {
                 ? Optional.empty()
                 : DrawDetector.detect(nextPosition, nextHistory, validator.isStalemate(nextPosition));
         boolean finished = checkmate || automaticDraw.isPresent();
+        long increment = (!finished && lastTurnTimestamp > 0L) ? timeControl.incrementMillis() : 0L;
+        long nextWhiteMillis = remainingWhiteMillis(nowMillis) + (position.turn() == Color.WHITE ? increment : 0L);
+        long nextBlackMillis = remainingBlackMillis(nowMillis) + (position.turn() == Color.BLACK ? increment : 0L);
         String san = AlgebraicNotation.format(position, move, validator, nextInCheck, checkmate);
         return append(move.withSan(san))
                 .withPosition(nextPosition)
