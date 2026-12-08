@@ -35,130 +35,131 @@ JDK 21
 
 ## Estructura de clases
 
-chess-software/ 
-├── pom.xml 
-├── .gitignore 
-├── README.md 
-├── docs/ 
-│   ├── 01-lobby-sala.png 
-│   ├── 02-partida-en-curso.png 
-│   └── 03-historico-replay.png 
-├── game-service/ 
-│   ├── pom.xml 
-│   └── src/main/java/software/ulpgc/chess/ 
-│       ├── architecture/ 
-│       │   ├── Operation.java 
-│       │   ├── model/ 
-│       │   │   ├── Board.java 
-│       │   │   ├── ChatMessage.java 
-│       │   │   ├── Game.java 
-│       │   │   ├── Move.java 
-│       │   │   ├── Position.java 
-│       │   │   ├── Room.java 
-│       │   │   ├── State.java 
-│       │   │   ├── TimeControl.java 
-│       │   │   └── board/ 
-│       │   │       ├── Color.java 
-│       │   │       ├── File.java 
-│       │   │       ├── Piece.java 
-│       │   │       ├── Rank.java 
-│       │   │       └── Square.java 
-│       │   ├── domain/ 
-│       │   │   ├── AlgebraicNotation.java 
-│       │   │   ├── DrawDetector.java 
-│       │   │   └── MoveValidator.java 
-│       │   ├── ports/ 
-│       │   │   ├── in/ 
-│       │   │   │   ├── CheckTimeoutUseCase.java 
-│       │   │   │   ├── CreateRoomUseCase.java 
-│       │   │   │   ├── GetGameUseCase.java 
-│       │   │   │   ├── GetHistoryUseCase.java 
-│       │   │   │   ├── GetRoomUseCase.java 
-│       │   │   │   ├── JoinRoomUseCase.java 
-│       │   │   │   ├── ListRoomsUseCase.java 
-│       │   │   │   ├── OfferDrawUseCase.java 
-│       │   │   │   ├── PlayMoveUseCase.java 
-│       │   │   │   ├── RequestRematchUseCase.java 
-│       │   │   │   ├── ResignGameUseCase.java 
-│       │   │   │   └── SendChatMessageUseCase.java 
-│       │   │   └── out/ 
-│       │   │       ├── GameDeserializer.java 
-│       │   │       ├── GameSerializer.java 
-│       │   │       ├── GameStore.java 
-│       │   │       ├── Input.java 
-│       │   │       ├── Output.java 
-│       │   │       ├── RoomDeserializer.java 
-│       │   │       ├── RoomNotifier.java 
-│       │   │       ├── RoomSerializer.java 
-│       │   │       └── RoomStore.java 
-│       │   ├── usecases/ 
-│       │   │   ├── CheckTimeout.java 
-│       │   │   ├── CreateRoom.java 
-│       │   │   ├── GetGame.java 
-│       │   │   ├── GetHistory.java 
-│       │   │   ├── GetRoom.java 
-│       │   │   ├── JoinRoom.java 
-│       │   │   ├── ListRooms.java 
-│       │   │   ├── OfferDraw.java 
-│       │   │   ├── PlayMove.java 
-│       │   │   ├── RequestRematch.java 
-│       │   │   ├── ResignGame.java 
-│       │   │   └── SendChatMessage.java 
-│       │   └── operations/ 
-│       │       ├── CreateRoomOperation.java 
-│       │       ├── GetRoomOperation.java 
-│       │       ├── JoinRoomOperation.java 
-│       │       ├── ListRoomsOperation.java 
-│       │       ├── OfferDrawOperation.java 
-│       │       ├── RematchOperation.java 
-│       │       ├── ResignOperation.java 
-│       │       ├── RetrieveGameOperation.java 
-│       │       ├── SendChatOperation.java 
-│       │       ├── TimeoutOperation.java 
-│       │       └── UpdateGameOperation.java 
-│       └── infrastructure/ 
-│           ├── Main.java 
-│           └── adapters/ 
-│               ├── JavalinContextInput.java 
-│               ├── JavalinContextOutput.java 
-│               ├── JsonGameCodec.java 
-│               ├── WebSocketRoomNotifier.java 
-│               └── persistence/ 
-│                   ├── FileGameStore.java 
-│                   ├── FileRoomStore.java 
-│                   └── MySqlGameStore.java 
-└── chess-client/ 
-    ├── pom.xml 
-    └── src/main/java/software/ulpgc/chess/client/ 
-        ├── architecture/ 
-        │   ├── ai/ 
-        │   │   ├── AiDifficulty.java 
-        │   │   └── ChessAiEngine.java 
-        │   ├── ports/ 
-        │   │   └── ChessServicePort.java 
-        │   └── usecases/ 
-        │       ├── CheckTimeoutUseCase.java 
-        │       ├── CreateRoomUseCase.java 
-        │       ├── JoinRoomUseCase.java 
-        │       ├── ListRoomsUseCase.java 
-        │       ├── MakeMoveUseCase.java 
-        │       ├── OfferDrawUseCase.java 
-        │       ├── RematchUseCase.java 
-        │       ├── ResignUseCase.java 
-        │       ├── SendChatUseCase.java 
-        │       └── SyncGameUseCase.java 
-        └── infrastructure/ 
-            ├── ClientMain.java 
-            └── adapters/ 
-                ├── FakeChessServiceAdapter.java 
-                ├── HttpChessServiceAdapter.java 
-                └── ui/ 
-                    ├── ChessBoardPanel.java 
-                    ├── ChessSoundPlayer.java 
-                    ├── HistoryReplayPanel.java 
-                    ├── LobbyFrame.java 
-                    └── MaterialSummary.java 
-
+```text
+chess-software/
+├── pom.xml
+├── .gitignore
+├── README.md
+├── docs/
+│   ├── 01-lobby-sala.png
+│   ├── 02-partida-en-curso.png
+│   └── 03-historico-replay.png
+├── game-service/
+│   ├── pom.xml
+│   └── src/main/java/software/ulpgc/chess/
+│       ├── architecture/
+│       │   ├── Operation.java
+│       │   ├── model/
+│       │   │   ├── Board.java
+│       │   │   ├── ChatMessage.java
+│       │   │   ├── Game.java
+│       │   │   ├── Move.java
+│       │   │   ├── Position.java
+│       │   │   ├── Room.java
+│       │   │   ├── State.java
+│       │   │   ├── TimeControl.java
+│       │   │   └── board/
+│       │   │       ├── Color.java
+│       │   │       ├── File.java
+│       │   │       ├── Piece.java
+│       │   │       ├── Rank.java
+│       │   │       └── Square.java
+│       │   ├── domain/
+│       │   │   ├── AlgebraicNotation.java
+│       │   │   ├── DrawDetector.java
+│       │   │   └── MoveValidator.java
+│       │   ├── ports/
+│       │   │   ├── in/
+│       │   │   │   ├── CheckTimeoutUseCase.java
+│       │   │   │   ├── CreateRoomUseCase.java
+│       │   │   │   ├── GetGameUseCase.java
+│       │   │   │   ├── GetHistoryUseCase.java
+│       │   │   │   ├── GetRoomUseCase.java
+│       │   │   │   ├── JoinRoomUseCase.java
+│       │   │   │   ├── ListRoomsUseCase.java
+│       │   │   │   ├── OfferDrawUseCase.java
+│       │   │   │   ├── PlayMoveUseCase.java
+│       │   │   │   ├── RequestRematchUseCase.java
+│       │   │   │   ├── ResignGameUseCase.java
+│       │   │   │   └── SendChatMessageUseCase.java
+│       │   │   └── out/
+│       │   │       ├── GameDeserializer.java
+│       │   │       ├── GameSerializer.java
+│       │   │       ├── GameStore.java
+│       │   │       ├── Input.java
+│       │   │       ├── Output.java
+│       │   │       ├── RoomDeserializer.java
+│       │   │       ├── RoomNotifier.java
+│       │   │       ├── RoomSerializer.java
+│       │   │       └── RoomStore.java
+│       │   ├── usecases/
+│       │   │   ├── CheckTimeout.java
+│       │   │   ├── CreateRoom.java
+│       │   │   ├── GetGame.java
+│       │   │   ├── GetHistory.java
+│       │   │   ├── GetRoom.java
+│       │   │   ├── JoinRoom.java
+│       │   │   ├── ListRooms.java
+│       │   │   ├── OfferDraw.java
+│       │   │   ├── PlayMove.java
+│       │   │   ├── RequestRematch.java
+│       │   │   ├── ResignGame.java
+│       │   │   └── SendChatMessage.java
+│       │   └── operations/
+│       │       ├── CreateRoomOperation.java
+│       │       ├── GetRoomOperation.java
+│       │       ├── JoinRoomOperation.java
+│       │       ├── ListRoomsOperation.java
+│       │       ├── OfferDrawOperation.java
+│       │       ├── RematchOperation.java
+│       │       ├── ResignOperation.java
+│       │       ├── RetrieveGameOperation.java
+│       │       ├── SendChatOperation.java
+│       │       ├── TimeoutOperation.java
+│       │       └── UpdateGameOperation.java
+│       └── infrastructure/
+│           ├── Main.java
+│           └── adapters/
+│               ├── JavalinContextInput.java
+│               ├── JavalinContextOutput.java
+│               ├── JsonGameCodec.java
+│               ├── WebSocketRoomNotifier.java
+│               └── persistence/
+│                   ├── FileGameStore.java
+│                   ├── FileRoomStore.java
+│                   └── MySqlGameStore.java
+└── chess-client/
+    ├── pom.xml
+    └── src/main/java/software/ulpgc/chess/client/
+        ├── architecture/
+        │   ├── ai/
+        │   │   ├── AiDifficulty.java
+        │   │   └── ChessAiEngine.java
+        │   ├── ports/
+        │   │   └── ChessServicePort.java
+        │   └── usecases/
+        │       ├── CheckTimeoutUseCase.java
+        │       ├── CreateRoomUseCase.java
+        │       ├── JoinRoomUseCase.java
+        │       ├── ListRoomsUseCase.java
+        │       ├── MakeMoveUseCase.java
+        │       ├── OfferDrawUseCase.java
+        │       ├── RematchUseCase.java
+        │       ├── ResignUseCase.java
+        │       ├── SendChatUseCase.java
+        │       └── SyncGameUseCase.java
+        └── infrastructure/
+            ├── ClientMain.java
+            └── adapters/
+                ├── FakeChessServiceAdapter.java
+                ├── HttpChessServiceAdapter.java
+                └── ui/
+                    ├── ChessBoardPanel.java
+                    ├── ChessSoundPlayer.java
+                    ├── HistoryReplayPanel.java
+                    ├── LobbyFrame.java
+                    └── MaterialSummary.java
+```
 ### Clases principales
 - **`Main` y `ClientMain`:** Puntos de entrada independientes del servidor y del cliente; ensamblan dependencias y arrancan Javalin y Swing respectivamente.
 - **`Room` y `Game`:** Entidades centrales de dominio que almacenan el estado de la sala, tablero, relojes, chat, historial SAN y resultado.
